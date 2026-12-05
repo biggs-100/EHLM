@@ -18,6 +18,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T8 · Medir patches cortos contra el tope actual en el modelo compositivo   R1 · route:inline · tree:c6b992ddc7769409d657637f0be8f97186e68cba
 - [x] T9 · Comparar un decoder local transformer causal paralelo contra el GRU secuencial   R1 · route:inline · tree:cae1797a7f1158aa20b1122a70760a900026684a
 - [x] T10 · Preentrenar encoder y decoder local como autoencoder antes del entrenamiento conjunto   R1 · route:inline · tree:ea34823c3e8add0cfea0133ff22c10c34b1f015e
+- [x] T11 · Medir la dosis de preentrenamiento autoencoder contra pasos conjuntos en español   R1 · route:inline · tree:0b825b61da2c3e82954fcb56206868a71c3fea10
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
