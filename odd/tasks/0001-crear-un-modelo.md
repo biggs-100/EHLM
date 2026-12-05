@@ -25,6 +25,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T15 · Preentrenar el compositivo sobre corpus real de código y JSON   R1 · route:inline · tree:26700955f5d5b1927dcb9a8cd5c5bf55d26ce83a
 - [x] T16 · Comparar pooling por atención cruzada contra promedio en el encoder de patches   R1 · route:inline · tree:e0777b599c467c3a2777a357b19c3fa85cba6b6e
 - [x] T17 · Subir el corpus real a 256 KB y repetir la comparación en español   R1 · route:inline · tree:9eac9ee89c00e23f4fffa08a8d8d29a6dac6240e
+- [x] T18 · Repetir la comparación de 256 KB en código y JSON reales   R1 · route:inline · tree:21464b2486a77e2f150aa860bc2dee85daf061c5
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
