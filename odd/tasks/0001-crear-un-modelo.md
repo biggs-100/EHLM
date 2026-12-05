@@ -23,7 +23,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T13 · Comparar patch y BPE diminutos sobre corpus real en español   R1 · route:inline · tree:79c7fdd99d0caef784fc41db35f0fc3c0c8a37b0
 - [x] T14 · Repetir la comparación sobre corpus real de código y JSON   R1 · route:inline · tree:ddfdf360e136c8337405ee861ec1261e00e39997
 - [x] T15 · Preentrenar el compositivo sobre corpus real de código y JSON   R1 · route:inline · tree:26700955f5d5b1927dcb9a8cd5c5bf55d26ce83a
-- [ ] T16 · Comparar pooling por atención cruzada contra promedio en el encoder de patches   R1 · route:inline
+- [x] T16 · Comparar pooling por atención cruzada contra promedio en el encoder de patches   R1 · route:inline · tree:e0777b599c467c3a2777a357b19c3fa85cba6b6e
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
