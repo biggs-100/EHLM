@@ -14,7 +14,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T4 · Correr la comparación patch contra BPE con más pasos en español, código y JSON declarando tiempo y parámetros   R1 · route:inline · tree:1875f3458b9d3b8d5d2092a425fcbfd7afbf2015
 - [x] T5 · Estabilizar el entrenamiento con calentamiento y decaimiento de la tasa   R1 · route:inline · tree:c49844d8240cb7b6290f39de7e0573bdb63dc200
 - [x] T6 · Medir la curva de bits por byte durante el entrenamiento en español   R1 · route:inline · tree:09562467b2a18b6c9aa2a692cf7187396909ff71
-- [ ] T7 · Corregir el patch atómico con un encoder compositivo por bytes y un decoder local   R1 · route:inline
+- [x] T7 · Corregir el patch atómico con un encoder compositivo por bytes y un decoder local   R1 · route:inline · tree:8f248b244e852089bfcaeef81cdab2e655f5c05a
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
