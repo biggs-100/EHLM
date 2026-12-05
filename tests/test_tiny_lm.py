@@ -3,7 +3,7 @@ import unittest
 
 import torch
 
-from tiny_lm import TinyCausalLM, build_unit_corpus, train_and_evaluate
+from tiny_lm import TinyCausalLM, build_unit_corpus, lr_at_step, train_and_evaluate
 
 
 class TinyLMTests(unittest.TestCase):
@@ -32,6 +32,14 @@ class TinyLMTests(unittest.TestCase):
         logits = model(inputs)
 
         self.assertEqual(tuple(logits.shape), (2, 8, 50))
+
+    def test_learning_rate_warms_up_then_decays_without_reaching_zero(self):
+        peak = 1e-3
+
+        self.assertLess(lr_at_step(0, 100, peak, 10), peak)
+        self.assertAlmostEqual(lr_at_step(10, 100, peak, 10), peak)
+        self.assertGreater(lr_at_step(50, 100, peak, 10), lr_at_step(100, 100, peak, 10))
+        self.assertGreater(lr_at_step(100, 100, peak, 10), 0.0)
 
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_and_evaluate(

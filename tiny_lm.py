@@ -24,6 +24,19 @@ PATCH_ABS_THRESHOLD = 3.8
 PATCH_REL_THRESHOLD = 2.5
 
 
+def lr_at_step(step: int, total_steps: int, peak: float, warmup_steps: int) -> float:
+    """Linear warmup to the peak, then cosine decay to 10% of the peak."""
+    if total_steps <= 0:
+        raise ValueError("total_steps must be positive")
+    step = min(max(step, 0), total_steps)
+    if warmup_steps > 0 and step < warmup_steps:
+        return peak * (step + 1) / warmup_steps
+    progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+    progress = min(max(progress, 0.0), 1.0)
+    factor = 0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * progress))
+    return peak * factor
+
+
 def build_unit_corpus(mode: str, sample_name: str = "spanish") -> dict:
     """Split one sample in half and encode both halves as integer units."""
     data = SAMPLES[sample_name]
@@ -119,6 +132,7 @@ def train_and_evaluate(
     n_layer: int = 4,
     n_head: int = 4,
     lr: float = 3e-3,
+    warmup_steps: int | None = None,
     device: str | None = None,
     sample_name: str = "spanish",
     seed: int = 42,
@@ -138,6 +152,15 @@ def train_and_evaluate(
         n_head=n_head,
     ).to(resolved_device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    resolved_warmup = (
+        max(1, steps // 10) if warmup_steps is None else warmup_steps
+    )
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer,
+        lr_lambda=lambda current: lr_at_step(
+            current, steps, 1.0, resolved_warmup
+        ),
+    )
     train_ids_device = train_ids.to(resolved_device)
 
     model.train()
@@ -159,6 +182,7 @@ def train_and_evaluate(
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
+        scheduler.step()
         last_loss = float(loss.item())
     train_seconds = time.perf_counter() - train_started
 
