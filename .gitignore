@@ -2,4 +2,5 @@
 /proof/
 *.bak-*
 __pycache__/
+data/raw/
 # odachi:end
