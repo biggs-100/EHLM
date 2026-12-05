@@ -157,6 +157,27 @@ class PatchModelTests(unittest.TestCase):
         self.assertEqual(result["corpus_source"], "real")
         self.assertTrue(math.isfinite(result["bits_per_byte"]))
 
+    def test_cross_pooling_training_reports_its_kind(self):
+        result = train_patch_evaluate(
+            steps=2,
+            seq_len=8,
+            batch_size=2,
+            d_model=32,
+            d_byte=16,
+            d_dec=32,
+            n_layer=1,
+            n_head=4,
+            encoder_pooling="cross",
+            device="cpu",
+        )
+
+        self.assertEqual(result["encoder_pooling"], "cross")
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
+    def test_patch_model_rejects_an_unknown_pooling_kind(self):
+        with self.assertRaises(ValueError):
+            PatchByteLM(encoder_pooling="max")
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_patch_evaluate(
             steps=2,

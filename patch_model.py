@@ -104,15 +104,25 @@ class PatchByteLM(nn.Module):
         max_len: int = 512,
         max_patch_len: int = MAX_PATCH_LEN,
         decoder_type: str = "gru",
+        encoder_pooling: str = "mean",
     ) -> None:
         super().__init__()
         if decoder_type not in ("gru", "transformer"):
             raise ValueError(f"unknown decoder_type: {decoder_type}")
+        if encoder_pooling not in ("mean", "cross"):
+            raise ValueError(f"unknown encoder_pooling: {encoder_pooling}")
         self.decoder_type = decoder_type
+        self.encoder_pooling = encoder_pooling
+        self.n_head = n_head
         self.max_patch_len = max_patch_len
         self.byte_embedding = nn.Embedding(DECODER_VOCAB, d_byte)
         self.intra_position = nn.Embedding(max_patch_len, d_byte)
         self.patch_projection = nn.Linear(d_byte, d_model)
+        if encoder_pooling == "cross":
+            self.pool_query = nn.Parameter(torch.randn(d_model) * 0.02)
+            self.pool_key = nn.Linear(d_byte, d_model)
+            self.pool_value = nn.Linear(d_byte, d_model)
+            self.pool_out = nn.Linear(d_model, d_model)
         self.patch_position = nn.Embedding(max_len, d_model)
         layer = nn.TransformerEncoderLayer(
             d_model=d_model,
@@ -152,8 +162,34 @@ class PatchByteLM(nn.Module):
             byte_positions
         )
         encoded = encoded * context_mask.unsqueeze(-1)
-        lengths = context_mask.sum(dim=2, keepdim=True).clamp(min=1)
-        return self.patch_projection(encoded.sum(dim=2) / lengths)
+        if self.encoder_pooling == "mean":
+            lengths = context_mask.sum(dim=2, keepdim=True).clamp(min=1)
+            return self.patch_projection(encoded.sum(dim=2) / lengths)
+
+        batch, seq_len, patch_len = context_patches.shape
+        d_model = self.patch_projection.out_features
+        head_dim = d_model // self.n_head
+        keys = self.pool_key(encoded).view(
+            batch, seq_len, patch_len, self.n_head, head_dim
+        )
+        values = self.pool_value(encoded).view(
+            batch, seq_len, patch_len, self.n_head, head_dim
+        )
+        query = self.pool_query.view(1, 1, 1, self.n_head, head_dim).expand(
+            batch, seq_len, 1, self.n_head, head_dim
+        )
+        scores = torch.einsum(
+            "bshd,bshld->bshl", query.squeeze(2), keys.permute(0, 1, 3, 2, 4)
+        ) / math.sqrt(head_dim)
+        scores = scores.masked_fill(
+            ~context_mask.view(batch, seq_len, 1, patch_len), -1e9
+        )
+        weights = torch.softmax(scores, dim=-1)
+        pooled = torch.einsum(
+            "bshl,bshld->bshd", weights, values.permute(0, 1, 3, 2, 4)
+        )
+        pooled = pooled.reshape(batch, seq_len, d_model)
+        return self.pool_out(pooled)
 
     def decode_patches(
         self, condition: torch.Tensor, decoder_inputs: torch.Tensor
@@ -307,6 +343,7 @@ def train_patch_evaluate(
     decoder_type: str = "gru",
     pretrain_steps: int = 0,
     corpus_source: str = "synthetic",
+    encoder_pooling: str = "mean",
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -325,6 +362,7 @@ def train_patch_evaluate(
         n_head=n_head,
         max_patch_len=max_patch_len,
         decoder_type=decoder_type,
+        encoder_pooling=encoder_pooling,
     ).to(resolved_device)
 
     pretrain_seconds = 0.0
@@ -423,6 +461,7 @@ def train_patch_evaluate(
         "steps": steps,
         "max_patch_len": max_patch_len,
         "decoder_type": decoder_type,
+        "encoder_pooling": encoder_pooling,
         "pretrain_steps": pretrain_steps,
         "pretrain_seconds": pretrain_seconds,
         "train_seconds": train_seconds,
