@@ -111,8 +111,11 @@ def entropy_segment(
     predictor: ByteEntropyPredictor | None = None,
     abs_threshold: float = ABS_ENTROPY_THRESHOLD,
     rel_threshold: float = REL_ENTROPY_THRESHOLD,
+    max_patch_len: int = MAX_PATCH_LEN,
 ) -> list[bytes]:
     """Cut bytes into patches where next-byte entropy surprises the model."""
+    if max_patch_len < 1:
+        raise ValueError("max_patch_len must be positive")
     if not data:
         return []
 
@@ -126,7 +129,7 @@ def entropy_segment(
         current_length = index - start
         absolute_cut = entropies[index] >= abs_threshold
         relative_cut = entropies[index] - entropies[index - 1] >= rel_threshold
-        if absolute_cut or relative_cut or current_length >= MAX_PATCH_LEN:
+        if absolute_cut or relative_cut or current_length >= max_patch_len:
             patches.append(data[start:index])
             start = index
 
