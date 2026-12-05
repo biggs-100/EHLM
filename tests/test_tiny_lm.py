@@ -41,6 +41,24 @@ class TinyLMTests(unittest.TestCase):
         self.assertGreater(lr_at_step(50, 100, peak, 10), lr_at_step(100, 100, peak, 10))
         self.assertGreater(lr_at_step(100, 100, peak, 10), 0.0)
 
+    def test_eval_cadence_records_trace_points_during_training(self):
+        result = train_and_evaluate(
+            "patch",
+            steps=4,
+            eval_every=2,
+            seq_len=16,
+            batch_size=2,
+            d_model=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+        )
+
+        self.assertEqual([point["step"] for point in result["eval_trace"]], [0, 2, 4])
+        self.assertTrue(
+            all(math.isfinite(point["bits_per_byte"]) for point in result["eval_trace"])
+        )
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_and_evaluate(
             "patch",

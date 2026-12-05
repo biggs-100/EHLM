@@ -123,9 +123,58 @@ def _windows(ids: torch.Tensor, starts: torch.Tensor, seq_len: int):
     return inputs, targets
 
 
+def _evaluate_bits_per_byte(
+    model: TinyCausalLM,
+    eval_ids: list[int],
+    eval_bytes_len: int,
+    seq_len: int,
+    vocab_size: int,
+    device: torch.device,
+) -> tuple[float, float]:
+    if len(eval_ids) < 2:
+        raise ValueError("evaluation split has no predictable units")
+
+    model.eval()
+    loss_by_position: list[float | None] = [None] * (len(eval_ids) - 1)
+    if len(eval_ids) <= seq_len + 1:
+        starts = [0]
+    else:
+        starts = list(range(0, len(eval_ids) - seq_len, seq_len))
+        final_start = len(eval_ids) - seq_len - 1
+        if starts[-1] != final_start:
+            starts.append(final_start)
+    with torch.no_grad():
+        for start in starts:
+            end = min(start + seq_len + 1, len(eval_ids))
+            chunk = torch.tensor(
+                eval_ids[start:end], dtype=torch.long, device=device
+            ).unsqueeze(0)
+            logits = model(chunk[:, :-1])
+            losses = F.cross_entropy(
+                logits.reshape(-1, vocab_size),
+                chunk[:, 1:].reshape(-1),
+                reduction="none",
+            )
+            for offset, loss in enumerate(losses.tolist()):
+                target_index = start + offset
+                if loss_by_position[target_index] is None:
+                    loss_by_position[target_index] = float(loss)
+
+    if any(loss is None for loss in loss_by_position):
+        raise RuntimeError("evaluation windows did not cover every eval unit")
+    total_nats = sum(loss for loss in loss_by_position if loss is not None)
+    total_predictions = len(loss_by_position)
+    loss_per_unit = total_nats / total_predictions
+    bits_per_byte = (
+        loss_per_unit * len(eval_ids) / eval_bytes_len
+    ) / math.log(2.0)
+    return bits_per_byte, loss_per_unit
+
+
 def train_and_evaluate(
     mode: str,
     steps: int = 100,
+    eval_every: int = 0,
     seq_len: int = 64,
     batch_size: int = 8,
     d_model: int = 128,
@@ -163,13 +212,27 @@ def train_and_evaluate(
     )
     train_ids_device = train_ids.to(resolved_device)
 
-    model.train()
-    train_started = time.perf_counter()
-    last_loss = 0.0
     max_start = len(train_ids_device) - seq_len - 1
     if max_start <= 0:
         raise ValueError("training split is shorter than the requested sequence")
-    for _ in range(steps):
+
+    eval_trace: list[dict] = []
+    if eval_every > 0:
+        initial_bits, _ = _evaluate_bits_per_byte(
+            model,
+            eval_ids,
+            len(corpus["eval_bytes"]),
+            seq_len,
+            corpus["vocab_size"],
+            resolved_device,
+        )
+        eval_trace.append({"step": 0, "bits_per_byte": initial_bits})
+
+    model.train()
+    train_seconds = 0.0
+    last_loss = 0.0
+    for step in range(1, steps + 1):
+        step_started = time.perf_counter()
         starts = torch.randint(
             0, max_start + 1, (batch_size,), device=resolved_device
         )
@@ -183,46 +246,32 @@ def train_and_evaluate(
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         scheduler.step()
+        train_seconds += time.perf_counter() - step_started
         last_loss = float(loss.item())
-    train_seconds = time.perf_counter() - train_started
-
-    if len(eval_ids) < 2:
-        raise ValueError("evaluation split has no predictable units")
-
-    model.eval()
-    loss_by_position: list[float | None] = [None] * (len(eval_ids) - 1)
-    if len(eval_ids) <= seq_len + 1:
-        starts = [0]
-    else:
-        starts = list(range(0, len(eval_ids) - seq_len, seq_len))
-        final_start = len(eval_ids) - seq_len - 1
-        if starts[-1] != final_start:
-            starts.append(final_start)
-    with torch.no_grad():
-        for start in starts:
-            end = min(start + seq_len + 1, len(eval_ids))
-            chunk = torch.tensor(
-                eval_ids[start:end], dtype=torch.long, device=resolved_device
-            ).unsqueeze(0)
-            logits = model(chunk[:, :-1])
-            losses = F.cross_entropy(
-                logits.reshape(-1, corpus["vocab_size"]),
-                chunk[:, 1:].reshape(-1),
-                reduction="none",
+        if eval_every > 0 and step % eval_every == 0:
+            traced_bits, _ = _evaluate_bits_per_byte(
+                model,
+                eval_ids,
+                len(corpus["eval_bytes"]),
+                seq_len,
+                corpus["vocab_size"],
+                resolved_device,
             )
-            for offset, loss in enumerate(losses.tolist()):
-                target_index = start + offset
-                if loss_by_position[target_index] is None:
-                    loss_by_position[target_index] = float(loss)
+            eval_trace.append({"step": step, "bits_per_byte": traced_bits})
+            model.train()
 
-    if any(loss is None for loss in loss_by_position):
-        raise RuntimeError("evaluation windows did not cover every eval unit")
-    total_nats = sum(loss for loss in loss_by_position if loss is not None)
-    total_predictions = len(loss_by_position)
-
-    bits_per_byte = (
-        (total_nats / total_predictions) * len(eval_ids) / len(corpus["eval_bytes"])
-    ) / math.log(2.0)
+    bits_per_byte, loss_per_unit = _evaluate_bits_per_byte(
+        model,
+        eval_ids,
+        len(corpus["eval_bytes"]),
+        seq_len,
+        corpus["vocab_size"],
+        resolved_device,
+    )
+    if eval_every > 0 and (
+        not eval_trace or eval_trace[-1]["step"] != steps
+    ):
+        eval_trace.append({"step": steps, "bits_per_byte": bits_per_byte})
 
     return {
         "mode": mode,
@@ -238,10 +287,9 @@ def train_and_evaluate(
         "eval_units": len(eval_ids),
         "eval_bytes": len(corpus["eval_bytes"]),
         "last_train_loss": last_loss,
-        "eval_loss_per_unit": total_nats / total_predictions
-        if total_predictions
-        else 0.0,
+        "eval_loss_per_unit": loss_per_unit,
         "bits_per_byte": bits_per_byte,
+        "eval_trace": eval_trace,
     }
 
 
