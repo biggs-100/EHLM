@@ -1,0 +1,306 @@
+"""Compositional byte-patch LM used to correct the atomic-patch harness.
+
+A patch has no embedding of its own here: a shared byte encoder pools the
+bytes inside the patch, the trunk reasons over patch vectors, and a small
+local decoder expands the next patch back into bytes plus an EOP marker.
+Bytes compose, so patches never seen in training still get a representation.
+"""
+
+import math
+import time
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from segmenter import MAX_PATCH_LEN, SAMPLES, ByteEntropyPredictor, entropy_segment
+from tiny_lm import lr_at_step
+
+PATCH_ABS_THRESHOLD = 3.8
+PATCH_REL_THRESHOLD = 2.5
+BYTE_BOS_EOP = 256
+DECODER_VOCAB = 257
+DECODER_LEN = MAX_PATCH_LEN + 1
+
+
+def build_patch_corpus(sample_name: str = "spanish") -> dict:
+    """Split one sample in half and segment both halves into byte patches."""
+    data = SAMPLES[sample_name]
+    midpoint = len(data) // 2
+    train_bytes = data[:midpoint]
+    eval_bytes = data[midpoint:]
+    predictor = ByteEntropyPredictor.train(train_bytes)
+    return {
+        "train_bytes": train_bytes,
+        "eval_bytes": eval_bytes,
+        "train_patches": entropy_segment(
+            train_bytes, predictor, PATCH_ABS_THRESHOLD, PATCH_REL_THRESHOLD
+        ),
+        "eval_patches": entropy_segment(
+            eval_bytes, predictor, PATCH_ABS_THRESHOLD, PATCH_REL_THRESHOLD
+        ),
+    }
+
+
+def _batch_patches(patches: list[bytes]) -> tuple[torch.Tensor, torch.Tensor]:
+    ids = torch.zeros((len(patches), MAX_PATCH_LEN), dtype=torch.long)
+    mask = torch.zeros((len(patches), MAX_PATCH_LEN), dtype=torch.bool)
+    for row, patch in enumerate(patches):
+        length = min(len(patch), MAX_PATCH_LEN)
+        if length:
+            ids[row, :length] = torch.tensor(list(patch[:length]), dtype=torch.long)
+            mask[row, :length] = True
+    return ids, mask
+
+
+def _decoder_batch(patches: list[bytes]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    inputs = torch.zeros((len(patches), DECODER_LEN), dtype=torch.long)
+    targets = torch.zeros((len(patches), DECODER_LEN), dtype=torch.long)
+    mask = torch.zeros((len(patches), DECODER_LEN), dtype=torch.bool)
+    for row, patch in enumerate(patches):
+        body = list(patch[:MAX_PATCH_LEN])
+        inputs[row, 0] = BYTE_BOS_EOP
+        if body:
+            inputs[row, 1 : len(body) + 1] = torch.tensor(body, dtype=torch.long)
+            targets[row, : len(body)] = torch.tensor(body, dtype=torch.long)
+        targets[row, len(body)] = BYTE_BOS_EOP
+        mask[row, : len(body) + 1] = True
+    return inputs, targets, mask
+
+
+class PatchByteLM(nn.Module):
+    """Byte-compositional patch encoder, causal trunk, and local byte decoder."""
+
+    def __init__(
+        self,
+        d_model: int = 64,
+        d_byte: int = 32,
+        d_dec: int = 64,
+        n_layer: int = 2,
+        n_head: int = 4,
+        max_len: int = 512,
+    ) -> None:
+        super().__init__()
+        self.byte_embedding = nn.Embedding(DECODER_VOCAB, d_byte)
+        self.intra_position = nn.Embedding(MAX_PATCH_LEN, d_byte)
+        self.patch_projection = nn.Linear(d_byte, d_model)
+        self.patch_position = nn.Embedding(max_len, d_model)
+        layer = nn.TransformerEncoderLayer(
+            d_model=d_model,
+            nhead=n_head,
+            dim_feedforward=4 * d_model,
+            dropout=0.0,
+            activation="gelu",
+            batch_first=True,
+        )
+        self.trunk = nn.TransformerEncoder(layer, num_layers=n_layer)
+        self.final_norm = nn.LayerNorm(d_model)
+        self.hidden_to_decoder = nn.Linear(d_model, d_dec)
+        self.decoder_embedding = nn.Embedding(DECODER_VOCAB, d_dec)
+        self.decoder_position = nn.Embedding(DECODER_LEN, d_dec)
+        self.decoder = nn.GRU(
+            input_size=d_dec, hidden_size=d_dec, num_layers=1, batch_first=True
+        )
+        self.decoder_head = nn.Linear(d_dec, DECODER_VOCAB)
+
+    def forward(
+        self,
+        context_patches: torch.Tensor,
+        context_mask: torch.Tensor,
+        decoder_inputs: torch.Tensor,
+    ) -> torch.Tensor:
+        batch, seq_len, patch_len = context_patches.shape
+        byte_positions = torch.arange(patch_len, device=context_patches.device)
+        encoded = self.byte_embedding(context_patches) + self.intra_position(
+            byte_positions
+        )
+        encoded = encoded * context_mask.unsqueeze(-1)
+        lengths = context_mask.sum(dim=2, keepdim=True).clamp(min=1)
+        patch_vectors = self.patch_projection(encoded.sum(dim=2) / lengths)
+
+        positions = torch.arange(seq_len, device=context_patches.device).unsqueeze(0)
+        hidden = patch_vectors + self.patch_position(positions)
+        mask = torch.triu(
+            torch.full((seq_len, seq_len), float("-inf"), device=hidden.device),
+            diagonal=1,
+        )
+        hidden = self.final_norm(self.trunk(hidden, mask=mask))
+
+        condition = self.hidden_to_decoder(hidden)
+        decoder_positions = torch.arange(
+            decoder_inputs.shape[2], device=decoder_inputs.device
+        )
+        decoder_hidden = (
+            self.decoder_embedding(decoder_inputs)
+            + self.decoder_position(decoder_positions)
+            + condition.unsqueeze(2)
+        )
+        flat_hidden = decoder_hidden.view(
+            batch * seq_len, decoder_inputs.shape[2], -1
+        )
+        initial = torch.tanh(condition.reshape(batch * seq_len, -1)).unsqueeze(0)
+        decoded, _ = self.decoder(flat_hidden, initial)
+        logits = self.decoder_head(decoded)
+        return logits.view(
+            batch, seq_len, decoder_inputs.shape[2], DECODER_VOCAB
+        )
+
+
+def _window_batch(
+    patches: list[bytes], starts: list[int], seq_len: int, device: torch.device
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    contexts: list[bytes] = []
+    targets: list[bytes] = []
+    for start in starts:
+        contexts.extend(patches[start : start + seq_len])
+        targets.extend(patches[start + 1 : start + seq_len + 1])
+    context_ids, context_mask = _batch_patches(contexts)
+    decoder_inputs, decoder_targets, decoder_mask = _decoder_batch(targets)
+    shape = (len(starts), seq_len)
+    return (
+        context_ids.view(*shape, MAX_PATCH_LEN).to(device),
+        context_mask.view(*shape, MAX_PATCH_LEN).to(device),
+        decoder_inputs.view(*shape, DECODER_LEN).to(device),
+        decoder_targets.view(*shape, DECODER_LEN).to(device),
+        decoder_mask.view(*shape, DECODER_LEN).to(device),
+    )
+
+
+def _masked_loss(
+    logits: torch.Tensor, targets: torch.Tensor, mask: torch.Tensor
+) -> torch.Tensor:
+    losses = F.cross_entropy(
+        logits.reshape(-1, DECODER_VOCAB), targets.reshape(-1), reduction="none"
+    ).view_as(mask)
+    return (losses * mask).sum() / mask.sum().clamp(min=1)
+
+
+def _evaluate(model: PatchByteLM, patches: list[bytes], seq_len: int, device) -> float:
+    if len(patches) < 2:
+        raise ValueError("evaluation split has no predictable patches")
+    model.eval()
+    total_nats = 0.0
+    total_bytes = 0
+    with torch.no_grad():
+        for start in range(1, len(patches), 32):
+            ends = list(range(start, min(start + 32, len(patches))))
+            contexts: list[bytes] = []
+            targets: list[bytes] = []
+            for target_index in ends:
+                history = patches[max(0, target_index - seq_len) : target_index]
+                contexts.extend([b""] * (seq_len - len(history)) + history)
+                targets.append(patches[target_index])
+            context_ids, context_mask = _batch_patches(contexts)
+            _decoder_inputs, decoder_targets, decoder_mask = _decoder_batch(targets)
+            shape = (len(ends), seq_len)
+            decoder_inputs = torch.full(
+                (*shape, DECODER_LEN), BYTE_BOS_EOP, dtype=torch.long
+            )
+            decoder_inputs[:, -1, :] = _decoder_inputs
+            logits = model(
+                context_ids.view(*shape, MAX_PATCH_LEN).to(device),
+                context_mask.view(*shape, MAX_PATCH_LEN).to(device),
+                decoder_inputs.to(device),
+            )[:, -1, :, :]
+            losses = F.cross_entropy(
+                logits.reshape(-1, DECODER_VOCAB),
+                decoder_targets.reshape(-1).to(device),
+                reduction="none",
+            ).view_as(decoder_mask)
+            total_nats += float((losses * decoder_mask.to(device)).sum().item())
+            total_bytes += sum(len(patches[index]) for index in ends)
+    return (total_nats / total_bytes) / math.log(2.0)
+
+
+def train_patch_evaluate(
+    steps: int = 100,
+    seq_len: int = 64,
+    batch_size: int = 8,
+    d_model: int = 64,
+    d_byte: int = 32,
+    d_dec: int = 64,
+    n_layer: int = 2,
+    n_head: int = 4,
+    lr: float = 3e-3,
+    warmup_steps: int | None = None,
+    device: str | None = None,
+    sample_name: str = "spanish",
+    seed: int = 42,
+) -> dict:
+    torch.manual_seed(seed)
+    resolved_device = torch.device(
+        device or ("cuda" if torch.cuda.is_available() else "cpu")
+    )
+    corpus = build_patch_corpus(sample_name)
+    train_patches = corpus["train_patches"]
+
+    model = PatchByteLM(
+        d_model=d_model,
+        d_byte=d_byte,
+        d_dec=d_dec,
+        n_layer=n_layer,
+        n_head=n_head,
+    ).to(resolved_device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    resolved_warmup = max(1, steps // 10) if warmup_steps is None else warmup_steps
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer,
+        lr_lambda=lambda current: lr_at_step(current, steps, 1.0, resolved_warmup),
+    )
+
+    max_start = len(train_patches) - seq_len - 1
+    if max_start <= 0:
+        raise ValueError("training split is shorter than the requested sequence")
+
+    model.train()
+    train_seconds = 0.0
+    last_loss = 0.0
+    for _ in range(steps):
+        step_started = time.perf_counter()
+        starts = torch.randint(0, max_start + 1, (batch_size,)).tolist()
+        context, context_mask, dec_in, dec_targets, dec_mask = _window_batch(
+            train_patches, starts, seq_len, resolved_device
+        )
+        logits = model(context, context_mask, dec_in)
+        loss = _masked_loss(logits, dec_targets, dec_mask)
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        scheduler.step()
+        train_seconds += time.perf_counter() - step_started
+        last_loss = float(loss.item())
+
+    bits_per_byte = _evaluate(
+        model, corpus["eval_patches"], seq_len, resolved_device
+    )
+    return {
+        "mode": "patch-compositional",
+        "sample": sample_name,
+        "device": str(resolved_device),
+        "steps": steps,
+        "train_seconds": train_seconds,
+        "seq_len": seq_len,
+        "batch_size": batch_size,
+        "parameters": sum(parameter.numel() for parameter in model.parameters()),
+        "train_patches": len(train_patches),
+        "eval_patches": len(corpus["eval_patches"]),
+        "eval_bytes": len(corpus["eval_bytes"]),
+        "last_train_loss": last_loss,
+        "bits_per_byte": bits_per_byte,
+    }
+
+
+def main() -> None:
+    result = train_patch_evaluate(
+        steps=150, seq_len=64, batch_size=8, d_model=64, d_byte=32, d_dec=64, n_layer=2
+    )
+    print(
+        f"patch-compositional bits/byte={result['bits_per_byte']:.4f} "
+        f"params={result['parameters']} train={result['train_seconds']:.1f}s "
+        f"device={result['device']}"
+    )
+
+
+if __name__ == "__main__":
+    main()
