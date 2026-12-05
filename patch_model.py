@@ -135,30 +135,22 @@ class PatchByteLM(nn.Module):
             self.decoder = nn.TransformerEncoder(decoder_layer, num_layers=1)
         self.decoder_head = nn.Linear(d_dec, DECODER_VOCAB)
 
-    def forward(
-        self,
-        context_patches: torch.Tensor,
-        context_mask: torch.Tensor,
-        decoder_inputs: torch.Tensor,
+    def encode_patches(
+        self, context_patches: torch.Tensor, context_mask: torch.Tensor
     ) -> torch.Tensor:
-        batch, seq_len, patch_len = context_patches.shape
+        patch_len = context_patches.shape[2]
         byte_positions = torch.arange(patch_len, device=context_patches.device)
         encoded = self.byte_embedding(context_patches) + self.intra_position(
             byte_positions
         )
         encoded = encoded * context_mask.unsqueeze(-1)
         lengths = context_mask.sum(dim=2, keepdim=True).clamp(min=1)
-        patch_vectors = self.patch_projection(encoded.sum(dim=2) / lengths)
+        return self.patch_projection(encoded.sum(dim=2) / lengths)
 
-        positions = torch.arange(seq_len, device=context_patches.device).unsqueeze(0)
-        hidden = patch_vectors + self.patch_position(positions)
-        mask = torch.triu(
-            torch.full((seq_len, seq_len), float("-inf"), device=hidden.device),
-            diagonal=1,
-        )
-        hidden = self.final_norm(self.trunk(hidden, mask=mask))
-
-        condition = self.hidden_to_decoder(hidden)
+    def decode_patches(
+        self, condition: torch.Tensor, decoder_inputs: torch.Tensor
+    ) -> torch.Tensor:
+        batch, seq_len = condition.shape[0], condition.shape[1]
         decoder_positions = torch.arange(
             decoder_inputs.shape[2], device=decoder_inputs.device
         )
@@ -187,6 +179,26 @@ class PatchByteLM(nn.Module):
         return logits.view(
             batch, seq_len, decoder_inputs.shape[2], DECODER_VOCAB
         )
+
+    def forward(
+        self,
+        context_patches: torch.Tensor,
+        context_mask: torch.Tensor,
+        decoder_inputs: torch.Tensor,
+    ) -> torch.Tensor:
+        seq_len = context_patches.shape[1]
+        patch_vectors = self.encode_patches(context_patches, context_mask)
+
+        positions = torch.arange(seq_len, device=context_patches.device).unsqueeze(0)
+        hidden = patch_vectors + self.patch_position(positions)
+        mask = torch.triu(
+            torch.full((seq_len, seq_len), float("-inf"), device=hidden.device),
+            diagonal=1,
+        )
+        hidden = self.final_norm(self.trunk(hidden, mask=mask))
+
+        condition = self.hidden_to_decoder(hidden)
+        return self.decode_patches(condition, decoder_inputs)
 
 
 def _window_batch(
@@ -285,6 +297,7 @@ def train_patch_evaluate(
     seed: int = 42,
     max_patch_len: int = MAX_PATCH_LEN,
     decoder_type: str = "gru",
+    pretrain_steps: int = 0,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -302,6 +315,62 @@ def train_patch_evaluate(
         max_patch_len=max_patch_len,
         decoder_type=decoder_type,
     ).to(resolved_device)
+
+    pretrain_seconds = 0.0
+    if pretrain_steps > 0:
+        pretrain_params = (
+            list(model.byte_embedding.parameters())
+            + list(model.intra_position.parameters())
+            + list(model.patch_projection.parameters())
+            + list(model.hidden_to_decoder.parameters())
+            + list(model.decoder_embedding.parameters())
+            + list(model.decoder_position.parameters())
+            + list(model.decoder.parameters())
+            + list(model.decoder_head.parameters())
+        )
+        pretrain_optimizer = torch.optim.AdamW(
+            pretrain_params, lr=lr, weight_decay=0.01
+        )
+        pretrain_warmup = max(1, pretrain_steps // 10)
+        pretrain_scheduler = torch.optim.lr_scheduler.LambdaLR(
+            pretrain_optimizer,
+            lr_lambda=lambda current: lr_at_step(
+                current, pretrain_steps, 1.0, pretrain_warmup
+            ),
+        )
+        pretrain_started = time.perf_counter()
+        model.train()
+        for _ in range(pretrain_steps):
+            indices = torch.randint(
+                0, len(train_patches), (batch_size * seq_len,)
+            ).tolist()
+            batch_patches = [train_patches[index] for index in indices]
+            batch_ids, batch_mask = _batch_patches(batch_patches, max_patch_len)
+            dec_in, dec_targets, dec_mask = _decoder_batch(
+                batch_patches, max_patch_len
+            )
+            batch_shape = (len(batch_patches), 1)
+            vectors = model.encode_patches(
+                batch_ids.view(*batch_shape, max_patch_len).to(resolved_device),
+                batch_mask.view(*batch_shape, max_patch_len).to(resolved_device),
+            )
+            condition = model.hidden_to_decoder(vectors)
+            logits = model.decode_patches(
+                condition,
+                dec_in.view(*batch_shape, max_patch_len + 1).to(resolved_device),
+            )
+            loss = _masked_loss(
+                logits,
+                dec_targets.view(*batch_shape, max_patch_len + 1).to(resolved_device),
+                dec_mask.view(*batch_shape, max_patch_len + 1).to(resolved_device),
+            )
+            pretrain_optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(pretrain_params, 1.0)
+            pretrain_optimizer.step()
+            pretrain_scheduler.step()
+        pretrain_seconds = time.perf_counter() - pretrain_started
+
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     resolved_warmup = max(1, steps // 10) if warmup_steps is None else warmup_steps
     scheduler = torch.optim.lr_scheduler.LambdaLR(
@@ -342,6 +411,8 @@ def train_patch_evaluate(
         "steps": steps,
         "max_patch_len": max_patch_len,
         "decoder_type": decoder_type,
+        "pretrain_steps": pretrain_steps,
+        "pretrain_seconds": pretrain_seconds,
         "train_seconds": train_seconds,
         "seq_len": seq_len,
         "batch_size": batch_size,

@@ -104,6 +104,32 @@ class PatchModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PatchByteLM(decoder_type="lstm")
 
+    def test_encode_patches_pools_bytes_into_one_vector_per_patch(self):
+        model = PatchByteLM(d_model=32, d_byte=16, d_dec=32, n_layer=1, n_head=4)
+        context = torch.randint(0, 256, (2, 3, 24))
+        mask = torch.ones((2, 3, 24), dtype=torch.bool)
+
+        vectors = model.encode_patches(context, mask)
+
+        self.assertEqual(tuple(vectors.shape), (2, 3, 32))
+
+    def test_autoencoder_pretraining_is_reported_in_the_result(self):
+        result = train_patch_evaluate(
+            steps=2,
+            pretrain_steps=2,
+            seq_len=8,
+            batch_size=2,
+            d_model=32,
+            d_byte=16,
+            d_dec=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+        )
+
+        self.assertEqual(result["pretrain_steps"], 2)
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_patch_evaluate(
             steps=2,
