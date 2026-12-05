@@ -22,6 +22,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T12 · Medir el segmentador sobre corpus real en español, código y JSON   R1 · route:inline · tree:031749e1369e44976294ae954fe2424dd5365b70
 - [x] T13 · Comparar patch y BPE diminutos sobre corpus real en español   R1 · route:inline · tree:79c7fdd99d0caef784fc41db35f0fc3c0c8a37b0
 - [x] T14 · Repetir la comparación sobre corpus real de código y JSON   R1 · route:inline · tree:ddfdf360e136c8337405ee861ec1261e00e39997
+- [x] T15 · Preentrenar el compositivo sobre corpus real de código y JSON   R1 · route:inline · tree:26700955f5d5b1927dcb9a8cd5c5bf55d26ce83a
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
