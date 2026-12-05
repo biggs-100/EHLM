@@ -1,0 +1,25 @@
+import unittest
+
+from assoc_bench import run_bench, state_bytes
+
+
+class AssocBenchTests(unittest.TestCase):
+    def test_full_attention_recovers_every_association_at_small_n(self):
+        rows = {row["n"]: row for row in run_bench(ns=(32,), trials=3, seed=1)}
+
+        self.assertEqual(rows[32]["attention_full"], 1.0)
+
+    def test_delta_state_bytes_match_the_attention_budget(self):
+        self.assertEqual(state_bytes(delta_dim=64), 64 * 64 * 4)
+        self.assertEqual(state_bytes(attention_pairs=32, dim=64), 32 * 128 * 4)
+
+    def test_budgeted_attention_never_beats_full_attention(self):
+        rows = {row["n"]: row for row in run_bench(ns=(128,), trials=3, seed=1)}
+
+        self.assertLessEqual(rows[128]["attention_budget"], rows[128]["attention_full"])
+        self.assertGreaterEqual(rows[128]["delta"], 0.0)
+        self.assertLessEqual(rows[128]["delta"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
