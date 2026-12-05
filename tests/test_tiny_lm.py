@@ -1,0 +1,54 @@
+import math
+import unittest
+
+import torch
+
+from tiny_lm import TinyCausalLM, build_unit_corpus, train_and_evaluate
+
+
+class TinyLMTests(unittest.TestCase):
+    def test_patch_units_reconstruct_the_eval_bytes_exactly(self):
+        corpus = build_unit_corpus("patch")
+
+        rebuilt = b"".join(
+            corpus["id_to_unit"][unit_id] for unit_id in corpus["eval_ids"]
+        )
+
+        self.assertEqual(rebuilt, corpus["eval_bytes"])
+
+    def test_bpe_units_reconstruct_the_eval_bytes_exactly(self):
+        corpus = build_unit_corpus("bpe")
+
+        rebuilt = b"".join(
+            corpus["id_to_unit"][unit_id] for unit_id in corpus["eval_ids"]
+        )
+
+        self.assertEqual(rebuilt, corpus["eval_bytes"])
+
+    def test_model_forward_returns_one_logit_row_per_input_position(self):
+        model = TinyCausalLM(vocab_size=50, d_model=32, n_layer=1, n_head=4)
+        inputs = torch.randint(0, 50, (2, 8))
+
+        logits = model(inputs)
+
+        self.assertEqual(tuple(logits.shape), (2, 8, 50))
+
+    def test_two_training_steps_return_finite_bits_per_byte(self):
+        result = train_and_evaluate(
+            "patch",
+            steps=2,
+            seq_len=16,
+            batch_size=2,
+            d_model=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+        )
+
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+        self.assertGreater(result["parameters"], 0)
+        self.assertGreater(result["vocab_size"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
