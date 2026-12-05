@@ -16,6 +16,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T6 · Medir la curva de bits por byte durante el entrenamiento en español   R1 · route:inline · tree:09562467b2a18b6c9aa2a692cf7187396909ff71
 - [x] T7 · Corregir el patch atómico con un encoder compositivo por bytes y un decoder local   R1 · route:inline · tree:8f248b244e852089bfcaeef81cdab2e655f5c05a
 - [x] T8 · Medir patches cortos contra el tope actual en el modelo compositivo   R1 · route:inline · tree:c6b992ddc7769409d657637f0be8f97186e68cba
+- [ ] T9 · Comparar un decoder local transformer causal paralelo contra el GRU secuencial   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"

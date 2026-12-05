@@ -50,6 +50,60 @@ class PatchModelTests(unittest.TestCase):
 
         self.assertEqual(tuple(logits.shape), (2, 3, 25, 257))
 
+    def test_transformer_decoder_training_reports_its_kind(self):
+        result = train_patch_evaluate(
+            steps=2,
+            seq_len=8,
+            batch_size=2,
+            d_model=32,
+            d_byte=16,
+            d_dec=32,
+            n_layer=1,
+            n_head=4,
+            decoder_type="transformer",
+            device="cpu",
+        )
+
+        self.assertEqual(result["decoder_type"], "transformer")
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
+    def test_transformer_decoder_output_depends_on_context_condition(self):
+        model = PatchByteLM(
+            d_model=32, d_byte=16, d_dec=32, n_layer=1, n_head=4,
+            decoder_type="transformer",
+        )
+        decoder_inputs = torch.full((1, 1, 25), 256, dtype=torch.long)
+        context_a = torch.full((1, 1, 24), ord("a"), dtype=torch.long)
+        context_b = torch.full((1, 1, 24), ord("z"), dtype=torch.long)
+        mask = torch.ones((1, 1, 24), dtype=torch.bool)
+
+        logits_a = model(context_a, mask, decoder_inputs)
+        logits_b = model(context_b, mask, decoder_inputs)
+
+        self.assertFalse(torch.allclose(logits_a, logits_b))
+
+    def test_transformer_decoder_is_causal_over_byte_positions(self):
+        model = PatchByteLM(
+            d_model=32, d_byte=16, d_dec=32, n_layer=1, n_head=4,
+            decoder_type="transformer",
+        )
+        model.eval()
+        context = torch.randint(0, 256, (1, 1, 24))
+        mask = torch.ones((1, 1, 24), dtype=torch.bool)
+        first = torch.full((1, 1, 25), 256, dtype=torch.long)
+        second = first.clone()
+        second[0, 0, -1] = ord("x")
+
+        with torch.no_grad():
+            logits_first = model(context, mask, first)
+            logits_second = model(context, mask, second)
+
+        self.assertTrue(torch.allclose(logits_first[:, :, 0], logits_second[:, :, 0]))
+
+    def test_patch_model_rejects_an_unknown_decoder_type(self):
+        with self.assertRaises(ValueError):
+            PatchByteLM(decoder_type="lstm")
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_patch_evaluate(
             steps=2,

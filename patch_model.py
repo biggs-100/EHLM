@@ -95,8 +95,12 @@ class PatchByteLM(nn.Module):
         n_head: int = 4,
         max_len: int = 512,
         max_patch_len: int = MAX_PATCH_LEN,
+        decoder_type: str = "gru",
     ) -> None:
         super().__init__()
+        if decoder_type not in ("gru", "transformer"):
+            raise ValueError(f"unknown decoder_type: {decoder_type}")
+        self.decoder_type = decoder_type
         self.max_patch_len = max_patch_len
         self.byte_embedding = nn.Embedding(DECODER_VOCAB, d_byte)
         self.intra_position = nn.Embedding(max_patch_len, d_byte)
@@ -115,9 +119,20 @@ class PatchByteLM(nn.Module):
         self.hidden_to_decoder = nn.Linear(d_model, d_dec)
         self.decoder_embedding = nn.Embedding(DECODER_VOCAB, d_dec)
         self.decoder_position = nn.Embedding(max_patch_len + 1, d_dec)
-        self.decoder = nn.GRU(
-            input_size=d_dec, hidden_size=d_dec, num_layers=1, batch_first=True
-        )
+        if decoder_type == "gru":
+            self.decoder = nn.GRU(
+                input_size=d_dec, hidden_size=d_dec, num_layers=1, batch_first=True
+            )
+        else:
+            decoder_layer = nn.TransformerEncoderLayer(
+                d_model=d_dec,
+                nhead=n_head,
+                dim_feedforward=4 * d_dec,
+                dropout=0.0,
+                activation="gelu",
+                batch_first=True,
+            )
+            self.decoder = nn.TransformerEncoder(decoder_layer, num_layers=1)
         self.decoder_head = nn.Linear(d_dec, DECODER_VOCAB)
 
     def forward(
@@ -155,8 +170,19 @@ class PatchByteLM(nn.Module):
         flat_hidden = decoder_hidden.view(
             batch * seq_len, decoder_inputs.shape[2], -1
         )
-        initial = torch.tanh(condition.reshape(batch * seq_len, -1)).unsqueeze(0)
-        decoded, _ = self.decoder(flat_hidden, initial)
+        if self.decoder_type == "gru":
+            initial = torch.tanh(condition.reshape(batch * seq_len, -1)).unsqueeze(0)
+            decoded, _ = self.decoder(flat_hidden, initial)
+        else:
+            # flat_hidden already carries condition broadcast over byte positions.
+            byte_len = decoder_inputs.shape[2]
+            byte_mask = torch.triu(
+                torch.full(
+                    (byte_len, byte_len), float("-inf"), device=flat_hidden.device
+                ),
+                diagonal=1,
+            )
+            decoded = self.decoder(flat_hidden, mask=byte_mask)
         logits = self.decoder_head(decoded)
         return logits.view(
             batch, seq_len, decoder_inputs.shape[2], DECODER_VOCAB
@@ -258,6 +284,7 @@ def train_patch_evaluate(
     sample_name: str = "spanish",
     seed: int = 42,
     max_patch_len: int = MAX_PATCH_LEN,
+    decoder_type: str = "gru",
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -273,6 +300,7 @@ def train_patch_evaluate(
         n_layer=n_layer,
         n_head=n_head,
         max_patch_len=max_patch_len,
+        decoder_type=decoder_type,
     ).to(resolved_device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     resolved_warmup = max(1, steps // 10) if warmup_steps is None else warmup_steps
@@ -313,6 +341,7 @@ def train_patch_evaluate(
         "device": str(resolved_device),
         "steps": steps,
         "max_patch_len": max_patch_len,
+        "decoder_type": decoder_type,
         "train_seconds": train_seconds,
         "seq_len": seq_len,
         "batch_size": batch_size,
