@@ -13,7 +13,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T3 · Construir el experimento diminuto patch contra BPE con humo de entrenamiento   R1 · route:inline · tree:e35e4244140a364f7bbd916a8cbe2500bb8ab053
 - [x] T4 · Correr la comparación patch contra BPE con más pasos en español, código y JSON declarando tiempo y parámetros   R1 · route:inline · tree:1875f3458b9d3b8d5d2092a425fcbfd7afbf2015
 - [x] T5 · Estabilizar el entrenamiento con calentamiento y decaimiento de la tasa   R1 · route:inline · tree:c49844d8240cb7b6290f39de7e0573bdb63dc200
-- [ ] T6 · Medir la curva de bits por byte durante el entrenamiento en español   R1 · route:inline
+- [x] T6 · Medir la curva de bits por byte durante el entrenamiento en español   R1 · route:inline · tree:09562467b2a18b6c9aa2a692cf7187396909ff71
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
