@@ -26,6 +26,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T16 · Comparar pooling por atención cruzada contra promedio en el encoder de patches   R1 · route:inline · tree:e0777b599c467c3a2777a357b19c3fa85cba6b6e
 - [x] T17 · Subir el corpus real a 256 KB y repetir la comparación en español   R1 · route:inline · tree:9eac9ee89c00e23f4fffa08a8d8d29a6dac6240e
 - [x] T18 · Repetir la comparación de 256 KB en código y JSON reales   R1 · route:inline · tree:21464b2486a77e2f150aa860bc2dee85daf061c5
+- [x] T19 · Dar presupuesto largo al compositivo en español real de 256 KB   R1 · route:inline · tree:fa38765e1e42567a36779a3059ba7d03358d5abd
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
