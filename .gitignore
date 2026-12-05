@@ -1,0 +1,5 @@
+# odachi:begin
+/proof/
+*.bak-*
+__pycache__/
+# odachi:end
