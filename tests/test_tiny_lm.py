@@ -46,6 +46,8 @@ class TinyLMTests(unittest.TestCase):
         )
 
         self.assertTrue(math.isfinite(result["bits_per_byte"]))
+        self.assertTrue(math.isfinite(result["train_seconds"]))
+        self.assertGreaterEqual(result["train_seconds"], 0)
         self.assertGreater(result["parameters"], 0)
         self.assertGreater(result["vocab_size"], 0)
 

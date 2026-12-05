@@ -6,6 +6,7 @@ tokenizations comparable even though their unit counts differ.
 """
 
 import math
+import time
 
 import torch
 import torch.nn as nn
@@ -140,6 +141,7 @@ def train_and_evaluate(
     train_ids_device = train_ids.to(resolved_device)
 
     model.train()
+    train_started = time.perf_counter()
     last_loss = 0.0
     max_start = len(train_ids_device) - seq_len - 1
     if max_start <= 0:
@@ -158,6 +160,7 @@ def train_and_evaluate(
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         last_loss = float(loss.item())
+    train_seconds = time.perf_counter() - train_started
 
     if len(eval_ids) < 2:
         raise ValueError("evaluation split has no predictable units")
@@ -202,6 +205,7 @@ def train_and_evaluate(
         "sample": sample_name,
         "device": str(resolved_device),
         "steps": steps,
+        "train_seconds": train_seconds,
         "seq_len": seq_len,
         "batch_size": batch_size,
         "vocab_size": corpus["vocab_size"],
@@ -218,15 +222,24 @@ def train_and_evaluate(
 
 
 def main() -> None:
-    for mode in ("patch", "bpe"):
-        result = train_and_evaluate(
-            mode, steps=150, seq_len=64, batch_size=8, d_model=64, n_layer=2
-        )
-        print(
-            f"{result['mode']:<6} bits/byte={result['bits_per_byte']:.4f} "
-            f"vocab={result['vocab_size']} params={result['parameters']} "
-            f"device={result['device']}"
-        )
+    for sample_name in SAMPLES:
+        for mode in ("patch", "bpe"):
+            result = train_and_evaluate(
+                mode,
+                steps=800,
+                seq_len=64,
+                batch_size=8,
+                d_model=64,
+                n_layer=2,
+                sample_name=sample_name,
+            )
+            print(
+                f"{result['sample']:<8} {result['mode']:<6} "
+                f"bits/byte={result['bits_per_byte']:.4f} "
+                f"vocab={result['vocab_size']} params={result['parameters']} "
+                f"train={result['train_seconds']:.1f}s device={result['device']}",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":
