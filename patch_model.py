@@ -13,6 +13,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from real_corpus import load_real_samples
 from segmenter import MAX_PATCH_LEN, SAMPLES, ByteEntropyPredictor, entropy_segment
 from tiny_lm import lr_at_step
 
@@ -24,10 +25,17 @@ DECODER_LEN = MAX_PATCH_LEN + 1
 
 
 def build_patch_corpus(
-    sample_name: str = "spanish", max_patch_len: int = MAX_PATCH_LEN
+    sample_name: str = "spanish",
+    max_patch_len: int = MAX_PATCH_LEN,
+    corpus_source: str = "synthetic",
 ) -> dict:
     """Split one sample in half and segment both halves into byte patches."""
-    data = SAMPLES[sample_name]
+    if corpus_source == "synthetic":
+        data = SAMPLES[sample_name]
+    elif corpus_source == "real":
+        data = load_real_samples()[sample_name]
+    else:
+        raise ValueError(f"unknown corpus_source: {corpus_source}")
     midpoint = len(data) // 2
     train_bytes = data[:midpoint]
     eval_bytes = data[midpoint:]
@@ -298,12 +306,15 @@ def train_patch_evaluate(
     max_patch_len: int = MAX_PATCH_LEN,
     decoder_type: str = "gru",
     pretrain_steps: int = 0,
+    corpus_source: str = "synthetic",
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
         device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
-    corpus = build_patch_corpus(sample_name, max_patch_len=max_patch_len)
+    corpus = build_patch_corpus(
+        sample_name, max_patch_len=max_patch_len, corpus_source=corpus_source
+    )
     train_patches = corpus["train_patches"]
 
     model = PatchByteLM(
@@ -407,6 +418,7 @@ def train_patch_evaluate(
     return {
         "mode": "patch-compositional",
         "sample": sample_name,
+        "corpus_source": corpus_source,
         "device": str(resolved_device),
         "steps": steps,
         "max_patch_len": max_patch_len,

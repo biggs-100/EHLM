@@ -130,6 +130,33 @@ class PatchModelTests(unittest.TestCase):
         self.assertEqual(result["pretrain_steps"], 2)
         self.assertTrue(math.isfinite(result["bits_per_byte"]))
 
+    def test_real_patch_corpus_reconstructs_eval_bytes(self):
+        corpus = build_patch_corpus(corpus_source="real")
+
+        self.assertEqual(b"".join(corpus["eval_patches"]), corpus["eval_bytes"])
+        self.assertGreater(len(corpus["eval_bytes"]), 10000)
+
+    def test_unknown_corpus_source_is_rejected(self):
+        with self.assertRaises(ValueError):
+            build_patch_corpus(corpus_source="bogus")
+
+    def test_trainer_reports_the_real_corpus_source(self):
+        result = train_patch_evaluate(
+            steps=2,
+            seq_len=8,
+            batch_size=2,
+            d_model=32,
+            d_byte=16,
+            d_dec=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            corpus_source="real",
+        )
+
+        self.assertEqual(result["corpus_source"], "real")
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_patch_evaluate(
             steps=2,

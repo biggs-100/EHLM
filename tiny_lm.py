@@ -12,6 +12,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from real_corpus import load_real_samples
 from segmenter import (
     SAMPLES,
     ByteEntropyPredictor,
@@ -37,9 +38,16 @@ def lr_at_step(step: int, total_steps: int, peak: float, warmup_steps: int) -> f
     return peak * factor
 
 
-def build_unit_corpus(mode: str, sample_name: str = "spanish") -> dict:
+def build_unit_corpus(
+    mode: str, sample_name: str = "spanish", corpus_source: str = "synthetic"
+) -> dict:
     """Split one sample in half and encode both halves as integer units."""
-    data = SAMPLES[sample_name]
+    if corpus_source == "synthetic":
+        data = SAMPLES[sample_name]
+    elif corpus_source == "real":
+        data = load_real_samples()[sample_name]
+    else:
+        raise ValueError(f"unknown corpus_source: {corpus_source}")
     midpoint = len(data) // 2
     train_bytes = data[:midpoint]
     eval_bytes = data[midpoint:]
@@ -185,12 +193,13 @@ def train_and_evaluate(
     device: str | None = None,
     sample_name: str = "spanish",
     seed: int = 42,
+    corpus_source: str = "synthetic",
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
         device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
-    corpus = build_unit_corpus(mode, sample_name)
+    corpus = build_unit_corpus(mode, sample_name, corpus_source=corpus_source)
     train_ids = torch.tensor(corpus["train_ids"], dtype=torch.long)
     eval_ids = corpus["eval_ids"]
 
@@ -276,6 +285,7 @@ def train_and_evaluate(
     return {
         "mode": mode,
         "sample": sample_name,
+        "corpus_source": corpus_source,
         "device": str(resolved_device),
         "steps": steps,
         "train_seconds": train_seconds,

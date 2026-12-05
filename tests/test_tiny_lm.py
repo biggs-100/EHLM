@@ -59,6 +59,36 @@ class TinyLMTests(unittest.TestCase):
             all(math.isfinite(point["bits_per_byte"]) for point in result["eval_trace"])
         )
 
+    def test_real_patch_units_reconstruct_the_eval_bytes_exactly(self):
+        corpus = build_unit_corpus("patch", corpus_source="real")
+
+        rebuilt = b"".join(
+            corpus["id_to_unit"][unit_id] for unit_id in corpus["eval_ids"]
+        )
+
+        self.assertEqual(rebuilt, corpus["eval_bytes"])
+        self.assertGreater(len(corpus["eval_bytes"]), 10000)
+
+    def test_unknown_corpus_source_is_rejected(self):
+        with self.assertRaises(ValueError):
+            build_unit_corpus("patch", corpus_source="bogus")
+
+    def test_trainer_reports_the_real_corpus_source(self):
+        result = train_and_evaluate(
+            "patch",
+            steps=2,
+            seq_len=16,
+            batch_size=2,
+            d_model=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            corpus_source="real",
+        )
+
+        self.assertEqual(result["corpus_source"], "real")
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_and_evaluate(
             "patch",
