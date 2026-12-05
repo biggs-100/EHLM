@@ -89,6 +89,23 @@ class TinyLMTests(unittest.TestCase):
         self.assertEqual(result["corpus_source"], "real")
         self.assertTrue(math.isfinite(result["bits_per_byte"]))
 
+    def test_trainer_reports_a_capped_real_corpus(self):
+        result = train_and_evaluate(
+            "patch",
+            steps=2,
+            seq_len=16,
+            batch_size=2,
+            d_model=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            corpus_source="real",
+            corpus_cap=4096,
+        )
+
+        self.assertEqual(result["corpus_cap"], 4096)
+        self.assertEqual(result["eval_bytes"], 2048)
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_and_evaluate(
             "patch",

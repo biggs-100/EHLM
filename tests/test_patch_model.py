@@ -178,6 +178,24 @@ class PatchModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PatchByteLM(encoder_pooling="max")
 
+    def test_trainer_reports_a_capped_real_corpus(self):
+        result = train_patch_evaluate(
+            steps=2,
+            seq_len=8,
+            batch_size=2,
+            d_model=32,
+            d_byte=16,
+            d_dec=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            corpus_source="real",
+            corpus_cap=4096,
+        )
+
+        self.assertEqual(result["corpus_cap"], 4096)
+        self.assertEqual(result["eval_bytes"], 2048)
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_patch_evaluate(
             steps=2,

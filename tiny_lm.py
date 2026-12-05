@@ -39,13 +39,16 @@ def lr_at_step(step: int, total_steps: int, peak: float, warmup_steps: int) -> f
 
 
 def build_unit_corpus(
-    mode: str, sample_name: str = "spanish", corpus_source: str = "synthetic"
+    mode: str,
+    sample_name: str = "spanish",
+    corpus_source: str = "synthetic",
+    corpus_cap: int = 32768,
 ) -> dict:
     """Split one sample in half and encode both halves as integer units."""
     if corpus_source == "synthetic":
         data = SAMPLES[sample_name]
     elif corpus_source == "real":
-        data = load_real_samples()[sample_name]
+        data = load_real_samples(cap_bytes=corpus_cap)[sample_name]
     else:
         raise ValueError(f"unknown corpus_source: {corpus_source}")
     midpoint = len(data) // 2
@@ -194,12 +197,15 @@ def train_and_evaluate(
     sample_name: str = "spanish",
     seed: int = 42,
     corpus_source: str = "synthetic",
+    corpus_cap: int = 32768,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
         device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
-    corpus = build_unit_corpus(mode, sample_name, corpus_source=corpus_source)
+    corpus = build_unit_corpus(
+        mode, sample_name, corpus_source=corpus_source, corpus_cap=corpus_cap
+    )
     train_ids = torch.tensor(corpus["train_ids"], dtype=torch.long)
     eval_ids = corpus["eval_ids"]
 
@@ -286,6 +292,7 @@ def train_and_evaluate(
         "mode": mode,
         "sample": sample_name,
         "corpus_source": corpus_source,
+        "corpus_cap": corpus_cap,
         "device": str(resolved_device),
         "steps": steps,
         "train_seconds": train_seconds,

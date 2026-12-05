@@ -28,12 +28,13 @@ def build_patch_corpus(
     sample_name: str = "spanish",
     max_patch_len: int = MAX_PATCH_LEN,
     corpus_source: str = "synthetic",
+    corpus_cap: int = 32768,
 ) -> dict:
     """Split one sample in half and segment both halves into byte patches."""
     if corpus_source == "synthetic":
         data = SAMPLES[sample_name]
     elif corpus_source == "real":
-        data = load_real_samples()[sample_name]
+        data = load_real_samples(cap_bytes=corpus_cap)[sample_name]
     else:
         raise ValueError(f"unknown corpus_source: {corpus_source}")
     midpoint = len(data) // 2
@@ -344,13 +345,17 @@ def train_patch_evaluate(
     pretrain_steps: int = 0,
     corpus_source: str = "synthetic",
     encoder_pooling: str = "mean",
+    corpus_cap: int = 32768,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
         device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
     corpus = build_patch_corpus(
-        sample_name, max_patch_len=max_patch_len, corpus_source=corpus_source
+        sample_name,
+        max_patch_len=max_patch_len,
+        corpus_source=corpus_source,
+        corpus_cap=corpus_cap,
     )
     train_patches = corpus["train_patches"]
 
@@ -457,6 +462,7 @@ def train_patch_evaluate(
         "mode": "patch-compositional",
         "sample": sample_name,
         "corpus_source": corpus_source,
+        "corpus_cap": corpus_cap,
         "device": str(resolved_device),
         "steps": steps,
         "max_patch_len": max_patch_len,
