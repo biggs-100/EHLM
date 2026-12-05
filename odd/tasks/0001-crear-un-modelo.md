@@ -8,7 +8,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - El segmentador mide mejor compresión que BPE en español, código y JSON sobre un corpus de prueba
 
 ## Steps
-- [ ] T1 · Medir el segmentador por entropía contra BPE en español, código y JSON en CPU   R1 · route:inline
+- [x] T1 · Medir el segmentador por entropía contra BPE en español, código y JSON en CPU   R1 · route:inline · tree:43b34d254e9063b824a42312329c57756c9d3d61
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
