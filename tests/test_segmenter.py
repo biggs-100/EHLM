@@ -1,6 +1,6 @@
 import unittest
 
-from segmenter import entropy_segment, measure_samples
+from segmenter import best_threshold_configuration, entropy_segment, measure_samples
 
 
 class SegmenterTests(unittest.TestCase):
@@ -21,6 +21,23 @@ class SegmenterTests(unittest.TestCase):
 
         self.assertTrue(patches)
         self.assertTrue(all(0 < len(patch) <= 24 for patch in patches))
+
+    def test_unreachable_thresholds_fall_back_to_max_length_chunks(self):
+        data = b"0123456789" * 10
+
+        patches = entropy_segment(
+            data, abs_threshold=999.0, rel_threshold=999.0
+        )
+
+        self.assertEqual([len(patch) for patch in patches], [24, 24, 24, 24, 4])
+
+    def test_best_threshold_configuration_beats_bpe_on_every_sample(self):
+        _abs_threshold, _rel_threshold, report = best_threshold_configuration()
+
+        for metrics in report.values():
+            self.assertGreater(
+                metrics["bytes_per_patch"], metrics["bytes_per_bpe_token"]
+            )
 
     def test_report_covers_spanish_code_and_json_with_exact_reconstruction(self):
         report = measure_samples()

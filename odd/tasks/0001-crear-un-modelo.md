@@ -9,6 +9,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 
 ## Steps
 - [x] T1 · Medir el segmentador por entropía contra BPE en español, código y JSON en CPU   R1 · route:inline · tree:43b34d254e9063b824a42312329c57756c9d3d61
+- [ ] T2 · Afinar los umbrales del segmentador contra BPE en español, código y JSON   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"

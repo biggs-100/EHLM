@@ -107,7 +107,10 @@ class ByteEntropyPredictor:
 
 
 def entropy_segment(
-    data: bytes, predictor: ByteEntropyPredictor | None = None
+    data: bytes,
+    predictor: ByteEntropyPredictor | None = None,
+    abs_threshold: float = ABS_ENTROPY_THRESHOLD,
+    rel_threshold: float = REL_ENTROPY_THRESHOLD,
 ) -> list[bytes]:
     """Cut bytes into patches where next-byte entropy surprises the model."""
     if not data:
@@ -121,10 +124,8 @@ def entropy_segment(
     start = 0
     for index in range(1, len(data)):
         current_length = index - start
-        absolute_cut = entropies[index] >= ABS_ENTROPY_THRESHOLD
-        relative_cut = (
-            entropies[index] - entropies[index - 1] >= REL_ENTROPY_THRESHOLD
-        )
+        absolute_cut = entropies[index] >= abs_threshold
+        relative_cut = entropies[index] - entropies[index - 1] >= rel_threshold
         if absolute_cut or relative_cut or current_length >= MAX_PATCH_LEN:
             patches.append(data[start:index])
             start = index
@@ -174,16 +175,9 @@ def encode_bpe(data: bytes, merges: list[tuple[bytes, bytes]]) -> list[bytes]:
     return symbols
 
 
-def measure_sample(data: bytes) -> dict[str, float | int | bool]:
-    """Train on the first half and measure both methods on the second half."""
-    midpoint = len(data) // 2
-    train_data = data[:midpoint]
-    eval_data = data[midpoint:]
-
-    predictor = ByteEntropyPredictor.train(train_data)
-    patches = entropy_segment(eval_data, predictor)
-    bpe_tokens = encode_bpe(eval_data, train_bpe(train_data))
-
+def _metrics(
+    eval_data: bytes, patches: list[bytes], bpe_tokens: list[bytes]
+) -> dict[str, float | int | bool]:
     return {
         "bytes": len(eval_data),
         "patches": len(patches),
@@ -195,12 +189,94 @@ def measure_sample(data: bytes) -> dict[str, float | int | bool]:
     }
 
 
-def measure_samples() -> dict[str, dict[str, float | int | bool]]:
-    return {name: measure_sample(data) for name, data in SAMPLES.items()}
+def measure_sample(
+    data: bytes,
+    abs_threshold: float = ABS_ENTROPY_THRESHOLD,
+    rel_threshold: float = REL_ENTROPY_THRESHOLD,
+) -> dict[str, float | int | bool]:
+    """Train on the first half and measure both methods on the second half."""
+    midpoint = len(data) // 2
+    train_data = data[:midpoint]
+    eval_data = data[midpoint:]
+
+    predictor = ByteEntropyPredictor.train(train_data)
+    patches = entropy_segment(eval_data, predictor, abs_threshold, rel_threshold)
+    bpe_tokens = encode_bpe(eval_data, train_bpe(train_data))
+    return _metrics(eval_data, patches, bpe_tokens)
+
+
+def measure_samples(
+    abs_threshold: float = ABS_ENTROPY_THRESHOLD,
+    rel_threshold: float = REL_ENTROPY_THRESHOLD,
+) -> dict[str, dict[str, float | int | bool]]:
+    return {
+        name: measure_sample(data, abs_threshold, rel_threshold)
+        for name, data in SAMPLES.items()
+    }
+
+
+def sweep_thresholds() -> list[dict]:
+    """Score every threshold pair by its worst sample ratio against BPE."""
+    prepared = []
+    for data in SAMPLES.values():
+        midpoint = len(data) // 2
+        train_data = data[:midpoint]
+        eval_data = data[midpoint:]
+        prepared.append(
+            (
+                ByteEntropyPredictor.train(train_data),
+                eval_data,
+                encode_bpe(eval_data, train_bpe(train_data)),
+            )
+        )
+
+    rows: list[dict] = []
+    for abs_threshold in (3.8, 4.5, 5.5, 7.0, 10.0, 999.0):
+        for rel_threshold in (0.5, 1.0, 1.4, 2.5, 999.0):
+            report = {}
+            ratios = []
+            for name, (predictor, eval_data, bpe_tokens) in zip(
+                SAMPLES, prepared, strict=True
+            ):
+                patches = entropy_segment(
+                    eval_data, predictor, abs_threshold, rel_threshold
+                )
+                metrics = _metrics(eval_data, patches, bpe_tokens)
+                report[name] = metrics
+                ratios.append(
+                    float(metrics["bytes_per_patch"])
+                    / float(metrics["bytes_per_bpe_token"])
+                )
+            rows.append(
+                {
+                    "abs_threshold": abs_threshold,
+                    "rel_threshold": rel_threshold,
+                    "worst_ratio": min(ratios),
+                    "report": report,
+                }
+            )
+    return rows
+
+
+def best_threshold_configuration() -> tuple[float, float, dict]:
+    """Return the finite pair whose worst domain beats BPE by the most.
+
+    Sentinel pairs such as 999 are excluded here: they degenerate to fixed
+    max-length chunks, which would beat BPE on bytes alone while discarding
+    the entropy signal this harness exists to measure.
+    """
+    finite_rows = [
+        row
+        for row in sweep_thresholds()
+        if row["abs_threshold"] < 999.0 and row["rel_threshold"] < 999.0
+    ]
+    best = max(finite_rows, key=lambda row: row["worst_ratio"])
+    return best["abs_threshold"], best["rel_threshold"], best["report"]
 
 
 def main() -> None:
-    report = measure_samples()
+    abs_threshold, rel_threshold, report = best_threshold_configuration()
+    print(f"best thresholds: abs={abs_threshold} rel={rel_threshold}")
     print(f"{'sample':<10} {'bytes':>7} {'patch':>18} {'bpe':>18} {'ratio':>7}")
     for name, metrics in report.items():
         patch_rate = float(metrics["bytes_per_patch"])
