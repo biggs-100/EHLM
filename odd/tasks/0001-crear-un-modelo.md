@@ -45,7 +45,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T35 · Medir el tamaño de bloque del escaneo chunkwise en el mezclador   R1 · route:inline · tree:7c602085e7c478f36d659b4406c4e1cc77bd2d2b
 - [x] T36 · Medir una línea base donante local con retrieval para decidir el pivote   R1 · route:inline · tree:2e2305f56a16cbc636444b3d4d2581a775368124
 - [x] T37 · Conectar retrieval BM25 con segmentación al donante local   R1 · route:inline · tree:3e3eba63b434252dfef17676c10bfdd9b2e12180
-- [ ] T38 · Mejorar el retrieval con bigramas para frases exactas en español y código   R1 · route:inline
+- [x] T38 · Mejorar el retrieval con bigramas para frases exactas en español y código   R1 · route:inline · tree:e0454b7c499c778c9dffd9ec3d29b0e93b2a7570
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
