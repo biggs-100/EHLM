@@ -99,11 +99,16 @@ class TinyCausalLM(nn.Module):
         max_len: int = 512,
         trunk_type: str = "transformer",
         exact_slots: int = 0,
+        soft_slots: bool = False,
+        slot_temperature: float = 0.1,
+        slot_blend: float = 0.5,
+        delta_chunk_size: int | None = None,
     ) -> None:
         super().__init__()
         if trunk_type not in ("transformer", "delta_int8"):
             raise ValueError(f"unknown trunk_type: {trunk_type}")
         self.trunk_type = trunk_type
+        self.delta_chunk_size = delta_chunk_size
         self.token_embedding = nn.Embedding(vocab_size, d_model)
         self.position_embedding = nn.Embedding(max_len, d_model)
         if trunk_type == "transformer":
@@ -124,7 +129,13 @@ class TinyCausalLM(nn.Module):
             self.encoder = None
             self.delta_mixers = nn.ModuleList(
                 [
-                    TopKInt8DeltaMixer(d_model=d_model, exact_slots=exact_slots)
+                    TopKInt8DeltaMixer(
+                        d_model=d_model,
+                        exact_slots=exact_slots,
+                        soft_slots=soft_slots,
+                        slot_temperature=slot_temperature,
+                        slot_blend=slot_blend,
+                    )
                     for _ in range(n_layer)
                 ]
             )
@@ -159,7 +170,9 @@ class TinyCausalLM(nn.Module):
                 self.delta_norms2,
                 strict=True,
             ):
-                hidden = hidden + mixer.forward_chunked(norm1(hidden))
+                hidden = hidden + mixer.forward_chunked(
+                    norm1(hidden), chunk_size=self.delta_chunk_size
+                )
                 hidden = hidden + ffn(norm2(hidden))
         else:
             mask = torch.triu(

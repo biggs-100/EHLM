@@ -67,13 +67,16 @@ class DeltaMixerTests(unittest.TestCase):
 
         self.assertEqual(tuple(outputs.shape), (1, 40, 32))
 
-    def _identity_mixer(self, exact_slots: int) -> TopKInt8DeltaMixer:
+    def _identity_mixer(
+        self, exact_slots: int, **mixer_kwargs
+    ) -> TopKInt8DeltaMixer:
         mixer = TopKInt8DeltaMixer(
             d_model=32,
             expanded_dim=255,
             topk=8,
             quantize_state=False,
             exact_slots=exact_slots,
+            **mixer_kwargs,
         )
         with torch.no_grad():
             for projection in (
@@ -223,6 +226,50 @@ class DeltaMixerTests(unittest.TestCase):
             mixer.forward_chunked(inputs, chunk_size=2)
 
         self.assertEqual(int(mixer.last_chosen_positions[0, 3].item()), 1)
+
+    def test_soft_slots_blend_weighted_values_into_sequential_output(self):
+        mixer = self._identity_mixer(
+            exact_slots=4, soft_slots=True, slot_blend=1.0
+        )
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        inputs = torch.cat(
+            [needle_key.unsqueeze(0), needle_value.unsqueeze(0), needle_key.unsqueeze(0)]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            outputs = mixer(inputs)
+
+        self.assertTrue(torch.allclose(outputs[0, -1], needle_value, atol=1e-4))
+
+    def test_soft_slots_blend_weighted_values_into_chunked_output(self):
+        mixer = self._identity_mixer(
+            exact_slots=4, soft_slots=True, slot_blend=1.0
+        )
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        filler = torch.randn(32) * 0.01
+        inputs = torch.cat(
+            [
+                needle_key.unsqueeze(0),
+                needle_value.unsqueeze(0),
+                filler.unsqueeze(0),
+                needle_key.unsqueeze(0),
+            ]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            outputs = mixer.forward_chunked(inputs, chunk_size=2)
+
+        self.assertTrue(torch.allclose(outputs[0, -1], needle_value, atol=1e-4))
+
+    def test_invalid_soft_slot_parameters_are_rejected(self):
+        with self.assertRaises(ValueError):
+            TopKInt8DeltaMixer(d_model=32, soft_slots=True, slot_temperature=0.0)
+        with self.assertRaises(ValueError):
+            TopKInt8DeltaMixer(d_model=32, soft_slots=True, slot_blend=1.5)
 
     def test_nonpositive_topk_is_rejected(self):
         with self.assertRaises(ValueError):

@@ -79,6 +79,27 @@ class NeedleBenchTests(unittest.TestCase):
         self.assertGreaterEqual(result["accuracy"], 0.0)
         self.assertLessEqual(result["accuracy"], 1.0)
 
+    def test_soft_slot_training_reports_soft_configuration(self):
+        result = train_needle_model(
+            "delta_int8",
+            exact_slots=4,
+            soft_slots=True,
+            slot_blend=0.5,
+            delta_chunk_size=8,
+            steps=2,
+            batch_size=4,
+            seq_len=64,
+            d_model=32,
+            n_layer=1,
+            device="cpu",
+        )
+
+        self.assertTrue(result["soft_slots"])
+        self.assertEqual(result["slot_blend"], 0.5)
+        self.assertEqual(result["delta_chunk_size"], 8)
+        self.assertGreaterEqual(result["accuracy"], 0.0)
+        self.assertLessEqual(result["accuracy"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

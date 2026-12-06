@@ -92,6 +92,10 @@ def train_needle_model(
     seed: int = 42,
     device: str | None = None,
     repeats: int = 1,
+    soft_slots: bool = False,
+    slot_temperature: float = 0.1,
+    slot_blend: float = 0.5,
+    delta_chunk_size: int | None = None,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -112,6 +116,10 @@ def train_needle_model(
         max_len=seq_len,
         trunk_type=trunk_type,
         exact_slots=exact_slots,
+        soft_slots=soft_slots,
+        slot_temperature=slot_temperature,
+        slot_blend=slot_blend,
+        delta_chunk_size=delta_chunk_size,
     ).to(resolved_device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     warmup = max(1, steps // 10)
@@ -188,6 +196,10 @@ def train_needle_model(
         "steps": steps,
         "seq_len": seq_len,
         "repeats": repeats,
+        "soft_slots": soft_slots,
+        "slot_temperature": slot_temperature,
+        "slot_blend": slot_blend,
+        "delta_chunk_size": delta_chunk_size,
     }
 
 

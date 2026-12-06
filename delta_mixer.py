@@ -22,6 +22,9 @@ class TopKInt8DeltaMixer(nn.Module):
         quantize_state: bool = True,
         exact_slots: int = 0,
         exact_threshold: float = 0.9,
+        soft_slots: bool = False,
+        slot_temperature: float = 0.1,
+        slot_blend: float = 0.5,
     ) -> None:
         super().__init__()
         if topk < 1 or topk > expanded_dim:
@@ -30,12 +33,19 @@ class TopKInt8DeltaMixer(nn.Module):
             raise ValueError("exact_slots must be non-negative")
         if not -1.0 <= exact_threshold <= 1.0:
             raise ValueError("exact_threshold must be within [-1, 1]")
+        if slot_temperature <= 0:
+            raise ValueError("slot_temperature must be positive")
+        if not 0.0 <= slot_blend <= 1.0:
+            raise ValueError("slot_blend must be within [0, 1]")
         self.d_model = d_model
         self.expanded_dim = expanded_dim
         self.topk = topk
         self.quantize_state = quantize_state
         self.exact_slots = exact_slots
         self.exact_threshold = exact_threshold
+        self.soft_slots = soft_slots
+        self.slot_temperature = slot_temperature
+        self.slot_blend = slot_blend
         self.slot_hits = 0
         self.slot_queries = 0
         self.slot_admissions = 0
@@ -115,6 +125,16 @@ class TopKInt8DeltaMixer(nn.Module):
                 gathered_positions,
                 torch.full_like(gathered_positions, -1),
             )
+        if self.soft_slots:
+            weights = torch.softmax(
+                similarities / self.slot_temperature, dim=2
+            )
+            weights = weights * slot_mask.unsqueeze(1).to(dtype=weights.dtype)
+            weights = weights / weights.sum(dim=2, keepdim=True).clamp(min=1e-8)
+            soft_read = torch.einsum("bcs,bsv->bcv", weights, slot_values)
+            blended = (1.0 - self.slot_blend) * outputs + self.slot_blend * soft_read
+            valid_any = slot_mask.any(dim=1).view(-1, 1, 1)
+            return torch.where(valid_any, blended, outputs)
         gathered = slot_values.gather(
             1, chosen.unsqueeze(-1).expand(-1, -1, slot_values.shape[2])
         )
