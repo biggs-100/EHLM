@@ -216,6 +216,10 @@ def train_needle_curriculum(
     seed: int = 42,
     device: str | None = None,
     repeats: int = 1,
+    soft_slots: bool = False,
+    slot_temperature: float = 0.1,
+    slot_blend: float = 0.5,
+    delta_chunk_size: int | None = None,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -229,6 +233,10 @@ def train_needle_curriculum(
         max_len=max(seq_lens),
         trunk_type=trunk_type,
         exact_slots=exact_slots,
+        soft_slots=soft_slots,
+        slot_temperature=slot_temperature,
+        slot_blend=slot_blend,
+        delta_chunk_size=delta_chunk_size,
     ).to(resolved_device)
 
     stages: list[dict] = []
@@ -282,6 +290,10 @@ def train_needle_curriculum(
     return {
         "trunk_type": trunk_type,
         "exact_slots": exact_slots,
+        "soft_slots": soft_slots,
+        "slot_temperature": slot_temperature,
+        "slot_blend": slot_blend,
+        "delta_chunk_size": delta_chunk_size,
         "stages": stages,
         "train_seconds": time.perf_counter() - total_started,
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
