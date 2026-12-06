@@ -40,6 +40,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T30 · Implementar el escaneo chunkwise del mezclador delta int8   R1 · route:inline · tree:86a73c5380624072419c35cd3ecfe8a311f3acee
 - [x] T31 · Usar el escaneo chunkwise en el trunk delta del LM diminuto   R1 · route:inline · tree:7734ae7d8f60adc20a3cfbf86d8ac7e6f818c6b0
 - [x] T32 · Repetir la comparación de trunks con la ruta chunkwise   R1 · route:inline · tree:fcb64e8fe991909ee4c9b2e096c90891eaaeebd5
+- [ ] T33 · Usar el trunk delta int8 en el modelo compositivo de patches   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"

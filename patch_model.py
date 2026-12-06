@@ -13,6 +13,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from delta_mixer import TopKInt8DeltaMixer
 from real_corpus import load_real_samples
 from segmenter import MAX_PATCH_LEN, SAMPLES, ByteEntropyPredictor, entropy_segment
 from tiny_lm import lr_at_step
@@ -106,14 +107,18 @@ class PatchByteLM(nn.Module):
         max_patch_len: int = MAX_PATCH_LEN,
         decoder_type: str = "gru",
         encoder_pooling: str = "mean",
+        trunk_type: str = "transformer",
     ) -> None:
         super().__init__()
         if decoder_type not in ("gru", "transformer"):
             raise ValueError(f"unknown decoder_type: {decoder_type}")
         if encoder_pooling not in ("mean", "cross"):
             raise ValueError(f"unknown encoder_pooling: {encoder_pooling}")
+        if trunk_type not in ("transformer", "delta_int8"):
+            raise ValueError(f"unknown trunk_type: {trunk_type}")
         self.decoder_type = decoder_type
         self.encoder_pooling = encoder_pooling
+        self.trunk_type = trunk_type
         self.n_head = n_head
         self.max_patch_len = max_patch_len
         self.byte_embedding = nn.Embedding(DECODER_VOCAB, d_byte)
@@ -125,15 +130,41 @@ class PatchByteLM(nn.Module):
             self.pool_value = nn.Linear(d_byte, d_model)
             self.pool_out = nn.Linear(d_model, d_model)
         self.patch_position = nn.Embedding(max_len, d_model)
-        layer = nn.TransformerEncoderLayer(
-            d_model=d_model,
-            nhead=n_head,
-            dim_feedforward=4 * d_model,
-            dropout=0.0,
-            activation="gelu",
-            batch_first=True,
-        )
-        self.trunk = nn.TransformerEncoder(layer, num_layers=n_layer)
+        if trunk_type == "transformer":
+            layer = nn.TransformerEncoderLayer(
+                d_model=d_model,
+                nhead=n_head,
+                dim_feedforward=4 * d_model,
+                dropout=0.0,
+                activation="gelu",
+                batch_first=True,
+            )
+            self.trunk = nn.TransformerEncoder(layer, num_layers=n_layer)
+            self.delta_mixers = nn.ModuleList()
+            self.delta_norms1 = nn.ModuleList()
+            self.delta_ffns = nn.ModuleList()
+            self.delta_norms2 = nn.ModuleList()
+        else:
+            self.trunk = None
+            self.delta_mixers = nn.ModuleList(
+                [TopKInt8DeltaMixer(d_model=d_model) for _ in range(n_layer)]
+            )
+            self.delta_norms1 = nn.ModuleList(
+                [nn.LayerNorm(d_model) for _ in range(n_layer)]
+            )
+            self.delta_ffns = nn.ModuleList(
+                [
+                    nn.Sequential(
+                        nn.Linear(d_model, 4 * d_model),
+                        nn.GELU(),
+                        nn.Linear(4 * d_model, d_model),
+                    )
+                    for _ in range(n_layer)
+                ]
+            )
+            self.delta_norms2 = nn.ModuleList(
+                [nn.LayerNorm(d_model) for _ in range(n_layer)]
+            )
         self.final_norm = nn.LayerNorm(d_model)
         self.hidden_to_decoder = nn.Linear(d_model, d_dec)
         self.decoder_embedding = nn.Embedding(DECODER_VOCAB, d_dec)
@@ -236,11 +267,23 @@ class PatchByteLM(nn.Module):
 
         positions = torch.arange(seq_len, device=context_patches.device).unsqueeze(0)
         hidden = patch_vectors + self.patch_position(positions)
-        mask = torch.triu(
-            torch.full((seq_len, seq_len), float("-inf"), device=hidden.device),
-            diagonal=1,
-        )
-        hidden = self.final_norm(self.trunk(hidden, mask=mask))
+        if self.trunk_type == "delta_int8":
+            for mixer, norm1, ffn, norm2 in zip(
+                self.delta_mixers,
+                self.delta_norms1,
+                self.delta_ffns,
+                self.delta_norms2,
+                strict=True,
+            ):
+                hidden = hidden + mixer.forward_chunked(norm1(hidden), chunk_size=64)
+                hidden = hidden + ffn(norm2(hidden))
+        else:
+            mask = torch.triu(
+                torch.full((seq_len, seq_len), float("-inf"), device=hidden.device),
+                diagonal=1,
+            )
+            hidden = self.trunk(hidden, mask=mask)
+        hidden = self.final_norm(hidden)
 
         condition = self.hidden_to_decoder(hidden)
         return self.decode_patches(condition, decoder_inputs)
@@ -346,6 +389,7 @@ def train_patch_evaluate(
     corpus_source: str = "synthetic",
     encoder_pooling: str = "mean",
     corpus_cap: int = 32768,
+    trunk_type: str = "transformer",
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -368,6 +412,7 @@ def train_patch_evaluate(
         max_patch_len=max_patch_len,
         decoder_type=decoder_type,
         encoder_pooling=encoder_pooling,
+        trunk_type=trunk_type,
     ).to(resolved_device)
 
     pretrain_seconds = 0.0
@@ -468,6 +513,7 @@ def train_patch_evaluate(
         "max_patch_len": max_patch_len,
         "decoder_type": decoder_type,
         "encoder_pooling": encoder_pooling,
+        "trunk_type": trunk_type,
         "pretrain_steps": pretrain_steps,
         "pretrain_seconds": pretrain_seconds,
         "train_seconds": train_seconds,

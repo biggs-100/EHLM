@@ -196,6 +196,36 @@ class PatchModelTests(unittest.TestCase):
         self.assertEqual(result["corpus_cap"], 4096)
         self.assertEqual(result["eval_bytes"], 2048)
 
+    def test_delta_trunk_forward_preserves_logit_shape(self):
+        model = PatchByteLM(
+            d_model=32, d_byte=16, d_dec=32, n_layer=1, n_head=4,
+            trunk_type="delta_int8",
+        )
+        context = torch.randint(0, 256, (2, 3, 24))
+        mask = torch.ones((2, 3, 24), dtype=torch.bool)
+        decoder_inputs = torch.full((2, 3, 25), 256, dtype=torch.long)
+
+        logits = model(context, mask, decoder_inputs)
+
+        self.assertEqual(tuple(logits.shape), (2, 3, 25, 257))
+
+    def test_delta_trunk_training_reports_its_kind(self):
+        result = train_patch_evaluate(
+            steps=2,
+            seq_len=8,
+            batch_size=2,
+            d_model=32,
+            d_byte=16,
+            d_dec=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            trunk_type="delta_int8",
+        )
+
+        self.assertEqual(result["trunk_type"], "delta_int8")
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_patch_evaluate(
             steps=2,
