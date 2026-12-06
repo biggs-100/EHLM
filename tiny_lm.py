@@ -12,6 +12,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from delta_mixer import TopKInt8DeltaMixer
 from real_corpus import load_real_samples
 from segmenter import (
     SAMPLES,
@@ -96,19 +97,49 @@ class TinyCausalLM(nn.Module):
         n_layer: int = 4,
         n_head: int = 4,
         max_len: int = 512,
+        trunk_type: str = "transformer",
     ) -> None:
         super().__init__()
+        if trunk_type not in ("transformer", "delta_int8"):
+            raise ValueError(f"unknown trunk_type: {trunk_type}")
+        self.trunk_type = trunk_type
         self.token_embedding = nn.Embedding(vocab_size, d_model)
         self.position_embedding = nn.Embedding(max_len, d_model)
-        layer = nn.TransformerEncoderLayer(
-            d_model=d_model,
-            nhead=n_head,
-            dim_feedforward=4 * d_model,
-            dropout=0.0,
-            activation="gelu",
-            batch_first=True,
-        )
-        self.encoder = nn.TransformerEncoder(layer, num_layers=n_layer)
+        if trunk_type == "transformer":
+            layer = nn.TransformerEncoderLayer(
+                d_model=d_model,
+                nhead=n_head,
+                dim_feedforward=4 * d_model,
+                dropout=0.0,
+                activation="gelu",
+                batch_first=True,
+            )
+            self.encoder = nn.TransformerEncoder(layer, num_layers=n_layer)
+            self.delta_mixers = nn.ModuleList()
+            self.delta_norms1 = nn.ModuleList()
+            self.delta_ffns = nn.ModuleList()
+            self.delta_norms2 = nn.ModuleList()
+        else:
+            self.encoder = None
+            self.delta_mixers = nn.ModuleList(
+                [TopKInt8DeltaMixer(d_model=d_model) for _ in range(n_layer)]
+            )
+            self.delta_norms1 = nn.ModuleList(
+                [nn.LayerNorm(d_model) for _ in range(n_layer)]
+            )
+            self.delta_ffns = nn.ModuleList(
+                [
+                    nn.Sequential(
+                        nn.Linear(d_model, 4 * d_model),
+                        nn.GELU(),
+                        nn.Linear(4 * d_model, d_model),
+                    )
+                    for _ in range(n_layer)
+                ]
+            )
+            self.delta_norms2 = nn.ModuleList(
+                [nn.LayerNorm(d_model) for _ in range(n_layer)]
+            )
         self.final_norm = nn.LayerNorm(d_model)
         self.lm_head = nn.Linear(d_model, vocab_size)
 
@@ -116,13 +147,24 @@ class TinyCausalLM(nn.Module):
         seq_len = inputs.shape[1]
         positions = torch.arange(seq_len, device=inputs.device).unsqueeze(0)
         hidden = self.token_embedding(inputs) + self.position_embedding(positions)
-        mask = torch.triu(
-            torch.full(
-                (seq_len, seq_len), float("-inf"), device=inputs.device
-            ),
-            diagonal=1,
-        )
-        hidden = self.encoder(hidden, mask=mask)
+        if self.trunk_type == "delta_int8":
+            for mixer, norm1, ffn, norm2 in zip(
+                self.delta_mixers,
+                self.delta_norms1,
+                self.delta_ffns,
+                self.delta_norms2,
+                strict=True,
+            ):
+                hidden = hidden + mixer(norm1(hidden))
+                hidden = hidden + ffn(norm2(hidden))
+        else:
+            mask = torch.triu(
+                torch.full(
+                    (seq_len, seq_len), float("-inf"), device=inputs.device
+                ),
+                diagonal=1,
+            )
+            hidden = self.encoder(hidden, mask=mask)
         return self.lm_head(self.final_norm(hidden))
 
 
@@ -198,6 +240,7 @@ def train_and_evaluate(
     seed: int = 42,
     corpus_source: str = "synthetic",
     corpus_cap: int = 32768,
+    trunk_type: str = "transformer",
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -214,6 +257,7 @@ def train_and_evaluate(
         d_model=d_model,
         n_layer=n_layer,
         n_head=n_head,
+        trunk_type=trunk_type,
     ).to(resolved_device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     resolved_warmup = (
@@ -293,6 +337,7 @@ def train_and_evaluate(
         "sample": sample_name,
         "corpus_source": corpus_source,
         "corpus_cap": corpus_cap,
+        "trunk_type": trunk_type,
         "device": str(resolved_device),
         "steps": steps,
         "train_seconds": train_seconds,

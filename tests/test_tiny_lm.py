@@ -106,6 +106,32 @@ class TinyLMTests(unittest.TestCase):
         self.assertEqual(result["corpus_cap"], 4096)
         self.assertEqual(result["eval_bytes"], 2048)
 
+    def test_delta_trunk_model_forward_preserves_logit_shape(self):
+        model = TinyCausalLM(
+            vocab_size=50, d_model=32, n_layer=1, n_head=4, trunk_type="delta_int8"
+        )
+        inputs = torch.randint(0, 50, (2, 8))
+
+        logits = model(inputs)
+
+        self.assertEqual(tuple(logits.shape), (2, 8, 50))
+
+    def test_delta_trunk_training_reports_its_kind(self):
+        result = train_and_evaluate(
+            "bpe",
+            steps=2,
+            seq_len=16,
+            batch_size=2,
+            d_model=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            trunk_type="delta_int8",
+        )
+
+        self.assertEqual(result["trunk_type"], "delta_int8")
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_and_evaluate(
             "patch",
