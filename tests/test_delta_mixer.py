@@ -67,6 +67,49 @@ class DeltaMixerTests(unittest.TestCase):
 
         self.assertEqual(tuple(outputs.shape), (1, 40, 32))
 
+    def _identity_mixer(self, exact_slots: int) -> TopKInt8DeltaMixer:
+        mixer = TopKInt8DeltaMixer(
+            d_model=32,
+            expanded_dim=255,
+            topk=8,
+            quantize_state=False,
+            exact_slots=exact_slots,
+        )
+        with torch.no_grad():
+            for projection in (
+                mixer.q_proj,
+                mixer.k_proj,
+                mixer.v_proj,
+                mixer.o_proj,
+            ):
+                projection.weight.copy_(torch.eye(32))
+        mixer.eval()
+        return mixer
+
+    def test_exact_slots_recall_a_needle_after_fillers(self):
+        mixer = self._identity_mixer(exact_slots=4)
+        torch.manual_seed(0)
+        needle = torch.randn(32)
+        fillers = torch.randn(16, 32) * 0.01
+        inputs = torch.cat([needle.unsqueeze(0), fillers, needle.unsqueeze(0)]).unsqueeze(0)
+
+        with torch.no_grad():
+            outputs = mixer(inputs)
+
+        self.assertTrue(torch.allclose(outputs[0, -1], needle, atol=1e-4))
+
+    def test_chunked_exact_slots_recall_a_needle_across_chunks(self):
+        mixer = self._identity_mixer(exact_slots=4)
+        torch.manual_seed(0)
+        needle = torch.randn(32)
+        fillers = torch.randn(16, 32) * 0.01
+        inputs = torch.cat([needle.unsqueeze(0), fillers, needle.unsqueeze(0)]).unsqueeze(0)
+
+        with torch.no_grad():
+            outputs = mixer.forward_chunked(inputs, chunk_size=8)
+
+        self.assertTrue(torch.allclose(outputs[0, -1], needle, atol=1e-4))
+
     def test_nonpositive_topk_is_rejected(self):
         with self.assertRaises(ValueError):
             TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=0)

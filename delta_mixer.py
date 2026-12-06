@@ -20,14 +20,22 @@ class TopKInt8DeltaMixer(nn.Module):
         topk: int = 8,
         seed: int = 1234,
         quantize_state: bool = True,
+        exact_slots: int = 0,
+        exact_threshold: float = 0.9,
     ) -> None:
         super().__init__()
         if topk < 1 or topk > expanded_dim:
             raise ValueError("topk must be within [1, expanded_dim]")
+        if exact_slots < 0:
+            raise ValueError("exact_slots must be non-negative")
+        if not -1.0 <= exact_threshold <= 1.0:
+            raise ValueError("exact_threshold must be within [-1, 1]")
         self.d_model = d_model
         self.expanded_dim = expanded_dim
         self.topk = topk
         self.quantize_state = quantize_state
+        self.exact_slots = exact_slots
+        self.exact_threshold = exact_threshold
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
@@ -46,6 +54,28 @@ class TopKInt8DeltaMixer(nn.Module):
         expanded.scatter_(-1, indices, values)
         return F.normalize(expanded, dim=-1)
 
+    def _apply_exact_slots(
+        self,
+        outputs: torch.Tensor,
+        queries: torch.Tensor,
+        slot_keys: torch.Tensor,
+        slot_values: torch.Tensor,
+        slot_mask: torch.Tensor,
+    ) -> torch.Tensor:
+        if self.exact_slots == 0:
+            return outputs
+        similarities = torch.einsum("bce,bse->bcs", queries, slot_keys)
+        similarities = similarities.masked_fill(
+            ~slot_mask.unsqueeze(1), -2.0
+        )
+        best, chosen = similarities.max(dim=2)
+        gathered = slot_values.gather(
+            1, chosen.unsqueeze(-1).expand(-1, -1, slot_values.shape[2])
+        )
+        return torch.where(
+            (best > self.exact_threshold).unsqueeze(-1), gathered, outputs
+        )
+
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         batch, seq_len, _ = inputs.shape
         queries = self._expand(self.q_proj(inputs))
@@ -60,6 +90,9 @@ class TopKInt8DeltaMixer(nn.Module):
             device=inputs.device,
         )
         outputs = []
+        slot_data: list[list[tuple[float, torch.Tensor, torch.Tensor]]] = [
+            [] for _ in range(batch)
+        ]
         for step in range(seq_len):
             key = keys[:, step]
             predicted = torch.einsum("bve,be->bv", state, key)
@@ -75,7 +108,67 @@ class TopKInt8DeltaMixer(nn.Module):
                 )
                 state = state + (quantized - state).detach()
 
-            outputs.append(torch.einsum("bve,be->bv", state, queries[:, step]))
+            output = torch.einsum("bve,be->bv", state, queries[:, step])
+            if self.exact_slots and any(slot_data):
+                zero_key = torch.zeros(
+                    self.expanded_dim, dtype=inputs.dtype, device=inputs.device
+                )
+                zero_value = torch.zeros(
+                    self.d_model, dtype=inputs.dtype, device=inputs.device
+                )
+                slot_keys = torch.stack(
+                    [
+                        torch.stack(
+                            [entry[1] for entry in entries]
+                            + [zero_key] * (self.exact_slots - len(entries))
+                        )
+                        for entries in slot_data
+                    ]
+                )
+                slot_values = torch.stack(
+                    [
+                        torch.stack(
+                            [entry[2] for entry in entries]
+                            + [zero_value] * (self.exact_slots - len(entries))
+                        )
+                        for entries in slot_data
+                    ]
+                )
+                slot_mask = torch.tensor(
+                    [
+                        [position < len(entries) for position in range(self.exact_slots)]
+                        for entries in slot_data
+                    ],
+                    dtype=torch.bool,
+                    device=inputs.device,
+                )
+                output = self._apply_exact_slots(
+                    output.unsqueeze(1),
+                    queries[:, step].unsqueeze(1),
+                    slot_keys,
+                    slot_values,
+                    slot_mask,
+                ).squeeze(1)
+            outputs.append(output)
+
+            if self.exact_slots:
+                with torch.no_grad():
+                    errors = residual.detach().norm(dim=1)
+                for batch_index in range(batch):
+                    entries = slot_data[batch_index]
+                    error = float(errors[batch_index].item())
+                    if len(entries) < self.exact_slots:
+                        entries.append((error, key[batch_index], values[batch_index, step]))
+                    else:
+                        smallest = min(
+                            range(len(entries)), key=lambda slot: entries[slot][0]
+                        )
+                        if error > entries[smallest][0]:
+                            entries[smallest] = (
+                                error,
+                                key[batch_index],
+                                values[batch_index, step],
+                            )
 
         return self.o_proj(torch.stack(outputs, dim=1))
 
@@ -100,6 +193,18 @@ class TopKInt8DeltaMixer(nn.Module):
             device=inputs.device,
         )
         outputs = []
+        slot_keys = torch.zeros(
+            batch, self.exact_slots, self.expanded_dim, dtype=inputs.dtype, device=inputs.device
+        )
+        slot_values = torch.zeros(
+            batch, self.exact_slots, self.d_model, dtype=inputs.dtype, device=inputs.device
+        )
+        slot_errors = torch.full(
+            (batch, self.exact_slots), -1.0, dtype=inputs.dtype, device=inputs.device
+        )
+        slot_mask = torch.zeros(
+            batch, self.exact_slots, dtype=torch.bool, device=inputs.device
+        )
         for start in range(0, seq_len, chunk_size):
             end = min(start + chunk_size, seq_len)
             chunk_keys = keys[:, start:end]
@@ -122,6 +227,10 @@ class TopKInt8DeltaMixer(nn.Module):
             chunk_outputs = torch.einsum(
                 "bve,bce->bcv", state, chunk_queries
             ) + torch.einsum("bsv,bst->btv", updates, torch.triu(affinity))
+            if self.exact_slots:
+                chunk_outputs = self._apply_exact_slots(
+                    chunk_outputs, chunk_queries, slot_keys, slot_values, slot_mask
+                )
             outputs.append(chunk_outputs)
 
             state = state + torch.einsum("bcv,bce->bve", updates, chunk_keys)
@@ -133,5 +242,86 @@ class TopKInt8DeltaMixer(nn.Module):
                     torch.clamp(torch.round(state / scale), -127, 127) * scale
                 )
                 state = state + (quantized - state).detach()
+
+            if self.exact_slots:
+                all_keys = torch.cat([slot_keys, chunk_keys], dim=1)
+                all_values = torch.cat([slot_values, chunk_values], dim=1)
+                all_errors = torch.cat(
+                    [slot_errors, torch.linalg.norm(updates, dim=2)], dim=1
+                )
+                all_mask = torch.cat(
+                    [
+                        slot_mask,
+                        torch.ones(
+                            batch,
+                            chunk_keys.shape[1],
+                            dtype=torch.bool,
+                            device=inputs.device,
+                        ),
+                    ],
+                    dim=1,
+                )
+                keep = min(self.exact_slots, all_errors.shape[1])
+                top_errors, top_indices = torch.topk(all_errors, k=keep, dim=1)
+                slot_keys = all_keys.gather(
+                    1,
+                    top_indices.unsqueeze(-1).expand(
+                        -1, -1, self.expanded_dim
+                    ),
+                )
+                slot_values = all_values.gather(
+                    1, top_indices.unsqueeze(-1).expand(-1, -1, self.d_model)
+                )
+                slot_mask = all_mask.gather(1, top_indices)
+                slot_errors = top_errors
+                if keep < self.exact_slots:
+                    pad = self.exact_slots - keep
+                    slot_keys = torch.cat(
+                        [
+                            slot_keys,
+                            torch.zeros(
+                                batch,
+                                pad,
+                                self.expanded_dim,
+                                dtype=inputs.dtype,
+                                device=inputs.device,
+                            ),
+                        ],
+                        dim=1,
+                    )
+                    slot_values = torch.cat(
+                        [
+                            slot_values,
+                            torch.zeros(
+                                batch,
+                                pad,
+                                self.d_model,
+                                dtype=inputs.dtype,
+                                device=inputs.device,
+                            ),
+                        ],
+                        dim=1,
+                    )
+                    slot_errors = torch.cat(
+                        [
+                            slot_errors,
+                            torch.full(
+                                (batch, pad),
+                                -1.0,
+                                dtype=inputs.dtype,
+                                device=inputs.device,
+                            ),
+                        ],
+                        dim=1,
+                    )
+                    slot_mask = torch.cat(
+                        [
+                            slot_mask,
+                            torch.zeros(
+                                batch, pad, dtype=torch.bool, device=inputs.device
+                            ),
+                        ],
+                        dim=1,
+                    )
 
         return self.o_proj(torch.cat(outputs, dim=1))

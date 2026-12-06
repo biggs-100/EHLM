@@ -50,6 +50,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T40 · Evaluar retrieval más donante con preguntas fijas de español y código   R1 · route:inline · tree:6cc0af898c2729cd665ec913382b0741d83d610e
 - [x] T41 · Trocear el código por definiciones completas con su encabezado   R1 · route:inline · tree:39a217468bd9acb26d39daf51821282f058669d5
 - [x] T42 · Elegir el tamaño de bloque chunkwise según el lote en el mezclador   R1 · route:inline · tree:bb532a0660c60554fb8d20332359ac257ac0d11d
+- [ ] T43 · Agregar slots exactos internos al mezclador delta int8   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
