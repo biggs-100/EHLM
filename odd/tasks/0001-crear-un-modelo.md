@@ -66,6 +66,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T56 · Medir ocupación de posiciones de aguja en los slots exactos   R1 · route:inline · tree:79cfbee1d50653b04ac4fb1625f2f997ae4c0cf0
 - [x] T57 · Medir precisión de selección de slot en consultas con aguja guardada   R1 · route:inline · tree:6a8f1bdf1b6bee63b809877db1ae5336e577ffdc
 - [x] T58 · Entrenar lectura suave de slots con bloques de 8 y medir aguja   R1 · route:inline · tree:143b39bfc429b4e3e4ad9fb4980ee8ed6b883982
+- [x] T59 · Entrenar lectura suave de slots con bloques de 32   R1 · route:inline · tree:20501fa10b722501ef48ec21ac228f8ec701714b
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
