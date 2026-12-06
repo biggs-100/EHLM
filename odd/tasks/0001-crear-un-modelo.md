@@ -47,7 +47,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T37 · Conectar retrieval BM25 con segmentación al donante local   R1 · route:inline · tree:3e3eba63b434252dfef17676c10bfdd9b2e12180
 - [x] T38 · Mejorar el retrieval con bigramas para frases exactas en español y código   R1 · route:inline · tree:e0454b7c499c778c9dffd9ec3d29b0e93b2a7570
 - [x] T39 · Anclar los chunks al capítulo en el retrieval en español   R1 · route:inline · tree:dae20bec8a5c382fcec9cb2aad3742f993c24c1b
-- [ ] T40 · Evaluar retrieval más donante con preguntas fijas de español y código   R1 · route:inline
+- [x] T40 · Evaluar retrieval más donante con preguntas fijas de español y código   R1 · route:inline · tree:6cc0af898c2729cd665ec913382b0741d83d610e
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
