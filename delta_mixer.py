@@ -97,6 +97,12 @@ class TopKInt8DeltaMixer(nn.Module):
             key = keys[:, step]
             predicted = torch.einsum("bve,be->bv", state, key)
             residual = values[:, step] - predicted
+            bigram_error = None
+            if self.exact_slots and step > 0:
+                bigram_predicted = torch.einsum(
+                    "bve,be->bv", state, keys[:, step - 1]
+                )
+                bigram_error = (values[:, step] - bigram_predicted).norm(dim=1)
             state = state + torch.einsum("bv,be->bve", residual, key)
 
             if self.quantize_state:
@@ -151,14 +157,17 @@ class TopKInt8DeltaMixer(nn.Module):
                 ).squeeze(1)
             outputs.append(output)
 
-            if self.exact_slots:
+            if self.exact_slots and bigram_error is not None:
                 with torch.no_grad():
-                    errors = residual.detach().norm(dim=1)
+                    errors = bigram_error.detach()
                 for batch_index in range(batch):
                     entries = slot_data[batch_index]
                     error = float(errors[batch_index].item())
+                    previous_key = keys[batch_index, step - 1]
                     if len(entries) < self.exact_slots:
-                        entries.append((error, key[batch_index], values[batch_index, step]))
+                        entries.append(
+                            (error, previous_key, values[batch_index, step])
+                        )
                     else:
                         smallest = min(
                             range(len(entries)), key=lambda slot: entries[slot][0]
@@ -166,7 +175,7 @@ class TopKInt8DeltaMixer(nn.Module):
                         if error > entries[smallest][0]:
                             entries[smallest] = (
                                 error,
-                                key[batch_index],
+                                previous_key,
                                 values[batch_index, step],
                             )
 
@@ -205,6 +214,9 @@ class TopKInt8DeltaMixer(nn.Module):
         slot_mask = torch.zeros(
             batch, self.exact_slots, dtype=torch.bool, device=inputs.device
         )
+        previous_key = torch.zeros(
+            batch, self.expanded_dim, dtype=inputs.dtype, device=inputs.device
+        )
         for start in range(0, seq_len, chunk_size):
             end = min(start + chunk_size, seq_len)
             chunk_keys = keys[:, start:end]
@@ -222,6 +234,21 @@ class TopKInt8DeltaMixer(nn.Module):
             updates = torch.linalg.solve_triangular(
                 system, residuals, upper=False
             )
+            previous_keys = torch.cat(
+                [previous_key.unsqueeze(1), chunk_keys[:, :-1]], dim=1
+            )
+            bigram_base = torch.einsum("bve,bce->bcv", state, previous_keys)
+            shifted = torch.zeros_like(gram)
+            shifted[:, :, 1:] = gram[:, :, :-1]
+            bigram_pred = bigram_base + torch.einsum(
+                "bsv,bst->btv", updates, torch.triu(shifted, diagonal=1)
+            )
+            bigram_errors = torch.linalg.norm(chunk_values - bigram_pred, dim=2)
+            candidate_mask = torch.ones(
+                batch, chunk_keys.shape[1], dtype=torch.bool, device=inputs.device
+            )
+            if start == 0:
+                candidate_mask[:, 0] = False
 
             affinity = torch.einsum("bse,bte->bst", chunk_keys, chunk_queries)
             chunk_outputs = torch.einsum(
@@ -244,23 +271,16 @@ class TopKInt8DeltaMixer(nn.Module):
                 state = state + (quantized - state).detach()
 
             if self.exact_slots:
-                all_keys = torch.cat([slot_keys, chunk_keys], dim=1)
+                all_keys = torch.cat([slot_keys, previous_keys], dim=1)
                 all_values = torch.cat([slot_values, chunk_values], dim=1)
                 all_errors = torch.cat(
-                    [slot_errors, torch.linalg.norm(updates, dim=2)], dim=1
-                )
-                all_mask = torch.cat(
                     [
-                        slot_mask,
-                        torch.ones(
-                            batch,
-                            chunk_keys.shape[1],
-                            dtype=torch.bool,
-                            device=inputs.device,
-                        ),
+                        slot_errors,
+                        torch.where(candidate_mask, bigram_errors, -1.0),
                     ],
                     dim=1,
                 )
+                all_mask = torch.cat([slot_mask, candidate_mask], dim=1)
                 keep = min(self.exact_slots, all_errors.shape[1])
                 top_errors, top_indices = torch.topk(all_errors, k=keep, dim=1)
                 slot_keys = all_keys.gather(
@@ -323,5 +343,6 @@ class TopKInt8DeltaMixer(nn.Module):
                         ],
                         dim=1,
                     )
+            previous_key = chunk_keys[:, -1]
 
         return self.o_proj(torch.cat(outputs, dim=1))

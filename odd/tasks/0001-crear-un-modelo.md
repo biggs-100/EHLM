@@ -58,6 +58,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T48 · Verificar que la copia se aprende a 128 posiciones con 3000 pasos   R1 · route:inline · tree:d460f479852a6b3897c5f59b41d8fd5f77743c27
 - [x] T49 · Repetir cada consulta de aguja para densificar la señal   R1 · route:inline · tree:1778fedb7d9ac3fe3c75f0e892492e2d83ced71f
 - [x] T50 · Medir delta con y sin slots a 128 posiciones con consultas repetidas   R1 · route:inline · tree:2d4bda09cb7f91f2e271cbc8766ed19ba88dd7b0
+- [ ] T51 · Corregir la admisión de slots a bigramas clave-anterior valor-actual   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
