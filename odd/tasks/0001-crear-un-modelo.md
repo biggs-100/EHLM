@@ -51,7 +51,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T41 · Trocear el código por definiciones completas con su encabezado   R1 · route:inline · tree:39a217468bd9acb26d39daf51821282f058669d5
 - [x] T42 · Elegir el tamaño de bloque chunkwise según el lote en el mezclador   R1 · route:inline · tree:bb532a0660c60554fb8d20332359ac257ac0d11d
 - [x] T43 · Agregar slots exactos internos al mezclador delta int8   R1 · route:inline · tree:943dea1e5c0ce4e80c8dafa970defc1d494b2304
-- [ ] T44 · Conectar los slots exactos en los trunks delta de ambos modelos   R1 · route:inline
+- [x] T44 · Conectar los slots exactos en los trunks delta de ambos modelos   R1 · route:inline · tree:55ec2e9224f3cf1e6783ecb6142f26c32ae0c93f
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
