@@ -43,6 +43,12 @@ class AssocBenchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _delta_int8_outputs(keys, values, keys, rng, scale_mode="bogus")
 
+    def test_delta_int8_rejects_a_nonpositive_topk(self):
+        keys = np.eye(4, dtype=np.float64)
+
+        with self.assertRaises(ValueError):
+            _delta_int8_outputs(keys, keys, keys, np.random.default_rng(0), topk=0)
+
     def test_budgeted_attention_never_beats_full_attention(self):
         rows = {row["n"]: row for row in run_bench(ns=(128,), trials=3, seed=1)}
 

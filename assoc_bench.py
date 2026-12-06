@@ -61,14 +61,14 @@ def _delta_outputs(
 
 
 def _expand_keys(
-    vectors: np.ndarray, projection: np.ndarray, expansion: str
+    vectors: np.ndarray, projection: np.ndarray, expansion: str, topk: int = 16
 ) -> np.ndarray:
     projected = vectors @ projection.T
     if expansion == "relu":
         expanded = np.maximum(projected, 0.0)
     elif expansion == "topk16":
         expanded = np.maximum(projected, 0.0)
-        keep = min(16, expanded.shape[1])
+        keep = min(topk, expanded.shape[1])
         indices = np.argpartition(-expanded, keep - 1, axis=1)[:, :keep]
         mask = np.zeros_like(expanded)
         np.put_along_axis(mask, indices, 1.0, axis=1)
@@ -88,15 +88,18 @@ def _delta_int8_outputs(
     rng: np.random.Generator,
     expansion: str = "topk16",
     scale_mode: str = "dynamic",
+    topk: int = 8,
 ) -> np.ndarray:
     if expansion not in ("relu", "topk16", "sign"):
         raise ValueError(f"unknown expansion: {expansion}")
     if scale_mode not in ("dynamic", "fixed"):
         raise ValueError(f"unknown scale_mode: {scale_mode}")
+    if topk < 1:
+        raise ValueError("topk must be positive")
     projection = rng.normal(size=(INT8_KEY_DIM, keys.shape[1]))
     projection /= np.linalg.norm(projection, axis=1, keepdims=True)
-    keys_q = _expand_keys(keys, projection, expansion)
-    queries_q = _expand_keys(queries, projection, expansion)
+    keys_q = _expand_keys(keys, projection, expansion, topk)
+    queries_q = _expand_keys(queries, projection, expansion, topk)
 
     state = np.zeros((values.shape[1], INT8_KEY_DIM), dtype=np.float64)
     for key, value in zip(keys_q, values, strict=True):
