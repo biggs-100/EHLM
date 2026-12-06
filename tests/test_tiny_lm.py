@@ -132,6 +132,23 @@ class TinyLMTests(unittest.TestCase):
         self.assertEqual(result["trunk_type"], "delta_int8")
         self.assertTrue(math.isfinite(result["bits_per_byte"]))
 
+    def test_delta_trunk_is_causal_over_future_tokens(self):
+        model = TinyCausalLM(
+            vocab_size=50, d_model=32, n_layer=1, n_head=4, trunk_type="delta_int8"
+        )
+        model.eval()
+        first = torch.randint(0, 50, (1, 80))
+        second = first.clone()
+        second[0, -1] = (second[0, -1] + 1) % 50
+
+        with torch.no_grad():
+            logits_first = model(first)
+            logits_second = model(second)
+
+        self.assertTrue(
+            torch.allclose(logits_first[:, :-1], logits_second[:, :-1], atol=1e-5)
+        )
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_and_evaluate(
             "patch",
