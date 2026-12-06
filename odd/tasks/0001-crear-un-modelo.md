@@ -73,6 +73,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T63 · Medir transformer directo en 512 posiciones con 3000 pasos   R1 · route:inline · tree:d48e33fa5150c91b1dd966a7549a68d46e38209e
 - [x] T64 · Añadir lectura suave al currículo de aguja 128 a 512   R1 · route:inline · tree:59945261a863d69a8e5090b5d47d271f43e72252
 - [x] T65 · Repetir currículo suave con 1000 pasos por etapa   R1 · route:inline · tree:90fed7804ba636d6dbc6799d314dddd291de01af
+- [x] T66 · Repetir currículo suave de 1000 pasos con 128 slots   R1 · route:inline · tree:e4e8318cf3be98bdd7bf7945b4a7854d5fb1d86a
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
