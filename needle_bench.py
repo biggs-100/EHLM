@@ -121,6 +121,102 @@ def train_needle_model(
     }
 
 
+def train_needle_curriculum(
+    trunk_type: str = "transformer",
+    exact_slots: int = 0,
+    seq_lens: tuple[int, ...] = (128, 512),
+    steps_per_stage: int = 300,
+    batch_size: int = 16,
+    d_model: int = 64,
+    n_layer: int = 2,
+    n_head: int = 4,
+    lr: float = 3e-3,
+    seed: int = 42,
+    device: str | None = None,
+) -> dict:
+    torch.manual_seed(seed)
+    resolved_device = torch.device(
+        device or ("cuda" if torch.cuda.is_available() else "cpu")
+    )
+    model = TinyCausalLM(
+        vocab_size=VOCAB_SIZE,
+        d_model=d_model,
+        n_layer=n_layer,
+        n_head=n_head,
+        max_len=max(seq_lens),
+        trunk_type=trunk_type,
+        exact_slots=exact_slots,
+    ).to(resolved_device)
+
+    stages: list[dict] = []
+    total_started = time.perf_counter()
+    for stage_index, seq_len in enumerate(seq_lens):
+        train_inputs, train_targets, query_pos = make_sequences(
+            512, seq_len=seq_len, seed=seed + 1 + stage_index
+        )
+        eval_inputs, eval_targets, _ = make_sequences(
+            256, seq_len=seq_len, seed=seed + 101 + stage_index
+        )
+        train_inputs = train_inputs.to(resolved_device)
+        train_targets = train_targets.to(resolved_device)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+        warmup = max(1, steps_per_stage // 10)
+        scheduler = torch.optim.lr_scheduler.LambdaLR(
+            optimizer,
+            lr_lambda=lambda current: lr_at_step(
+                current, steps_per_stage, 1.0, warmup
+            ),
+        )
+        model.train()
+        stage_started = time.perf_counter()
+        for _ in range(steps_per_stage):
+            indices = torch.randint(
+                0, len(train_inputs), (batch_size,), device=resolved_device
+            )
+            logits = model(train_inputs[indices])
+            loss = F.cross_entropy(
+                logits[:, query_pos], train_targets[indices, query_pos]
+            )
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+            scheduler.step()
+        stage_seconds = time.perf_counter() - stage_started
+
+        model.eval()
+        correct = 0
+        with torch.no_grad():
+            for start in range(0, len(eval_inputs), 32):
+                batch = eval_inputs[start : start + 32].to(resolved_device)
+                predictions = model(batch)[:, query_pos].argmax(dim=-1)
+                correct += int(
+                    (
+                        predictions
+                        == eval_targets[start : start + 32, query_pos].to(
+                            resolved_device
+                        )
+                    )
+                    .sum()
+                    .item()
+                )
+        stages.append(
+            {
+                "seq_len": seq_len,
+                "accuracy": correct / len(eval_inputs),
+                "train_seconds": stage_seconds,
+            }
+        )
+
+    return {
+        "trunk_type": trunk_type,
+        "exact_slots": exact_slots,
+        "stages": stages,
+        "train_seconds": time.perf_counter() - total_started,
+        "parameters": sum(parameter.numel() for parameter in model.parameters()),
+    }
+
+
 def main() -> None:
     for trunk_type, exact_slots in (
         ("transformer", 0),

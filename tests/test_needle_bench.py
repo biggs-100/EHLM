@@ -1,6 +1,11 @@
 import unittest
 
-from needle_bench import QUERY_TOKEN, make_sequences, train_needle_model
+from needle_bench import (
+    QUERY_TOKEN,
+    make_sequences,
+    train_needle_curriculum,
+    train_needle_model,
+)
 
 
 class NeedleBenchTests(unittest.TestCase):
@@ -14,6 +19,25 @@ class NeedleBenchTests(unittest.TestCase):
         for row in range(4):
             position = int(supervised[row].nonzero()[0])
             self.assertEqual(position, query_pos)
+
+    def test_curriculum_returns_one_accuracy_per_stage(self):
+        result = train_needle_curriculum(
+            "delta_int8",
+            exact_slots=4,
+            seq_lens=(32, 64),
+            steps_per_stage=2,
+            batch_size=4,
+            d_model=32,
+            n_layer=1,
+            device="cpu",
+        )
+
+        self.assertEqual(
+            [stage["seq_len"] for stage in result["stages"]], [32, 64]
+        )
+        self.assertTrue(
+            all(0.0 <= stage["accuracy"] <= 1.0 for stage in result["stages"])
+        )
 
     def test_short_training_returns_accuracy_in_range(self):
         result = train_needle_model(
