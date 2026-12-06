@@ -35,6 +35,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T25 · Barrer el tamaño de la expansión escasa top-k en el benchmark int8   R1 · route:inline · tree:c88c0619ef2d84227ace617528a294b2bf38ab85
 - [x] T26 · Implementar el mezclador delta int8 top-k en PyTorch   R1 · route:inline · tree:40013f48fb2ab52345fef73ceea2c02930e87366
 - [x] T27 · Integrar el mezclador delta int8 como trunk opcional del LM diminuto   R1 · route:inline · tree:a9dd8da2fdaf0419e76b555033999aeb7fb91319
+- [x] T28 · Comparar trunk transformer y delta int8 en español real de 256 KB   R1 · route:inline · tree:ead015c7c1beee66a57dd9a06a09a4174f08efd7
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
