@@ -31,7 +31,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T21 · Medir recuerdo asociativo de atención y DeltaNet a igual presupuesto de estado   R1 · route:inline · tree:678d8737ffd74ec00282afd0a90126ac6e09ee64
 - [x] T22 · Medir una celda híbrida delta más slots exactos por admisión de error   R1 · route:inline · tree:1f0287f5e38015d7f293294a1ff9e9a057d02838
 - [x] T23 · Medir el estado delta cuantizado en int8 a igual presupuesto de bytes   R1 · route:inline · tree:12d991b386a895f89c0099377c547a53ecf2a89c
-- [ ] T24 · Afinar la expansión no lineal del delta int8 en el benchmark   R1 · route:inline
+- [x] T24 · Afinar la expansión no lineal del delta int8 en el benchmark   R1 · route:inline · tree:f86055b4fa9d0f97e53c1c7639db705f7dd299fa
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
