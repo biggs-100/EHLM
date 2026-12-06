@@ -54,6 +54,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T44 · Conectar los slots exactos en los trunks delta de ambos modelos   R1 · route:inline · tree:55ec2e9224f3cf1e6783ecb6142f26c32ae0c93f
 - [x] T45 · Medir recuerdo de aguja dentro del contexto en ambos trunks   R1 · route:inline · tree:93cb9b91fd3529d68087730c7f86fa05cb66a2db
 - [x] T46 · Aprender la aguja con currículo de 128 a 512 posiciones   R1 · route:inline · tree:e1d8fdd550063e72120228032372054cb865ba01
+- [ ] T47 · Dar supervisión densa con varias agujas por secuencia   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"

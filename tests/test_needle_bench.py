@@ -9,16 +9,31 @@ from needle_bench import (
 
 
 class NeedleBenchTests(unittest.TestCase):
-    def test_sequences_place_the_answer_only_after_the_query(self):
-        inputs, targets, query_pos = make_sequences(4, seq_len=64, seed=7)
+    def test_sequences_place_answers_only_after_queries(self):
+        inputs, targets, query_positions = make_sequences(4, seq_len=64, seed=7)
 
         self.assertEqual(tuple(inputs.shape), (4, 64))
-        self.assertTrue((inputs[:, query_pos] == QUERY_TOKEN).all())
+        self.assertEqual(len(query_positions), 4)
         supervised = targets != -100
-        self.assertTrue((supervised.sum(dim=1) == 1).all())
+        self.assertTrue((supervised.sum(dim=1) == 4).all())
         for row in range(4):
-            position = int(supervised[row].nonzero()[0])
-            self.assertEqual(position, query_pos)
+            for position in supervised[row].nonzero().flatten().tolist():
+                self.assertIn(position, query_positions)
+
+    def test_sequences_never_overwrite_a_needle_value(self):
+        inputs, _targets, _positions = make_sequences(16, seq_len=64, seed=3)
+
+        for row in inputs[:, :32]:
+            key_positions = (row >= 60).nonzero().flatten().tolist()
+            self.assertEqual(len(key_positions), 4)
+            for position in key_positions:
+                self.assertLess(int(row[position + 1]), 50)
+
+    def test_make_sequences_rejects_invalid_needle_counts(self):
+        with self.assertRaises(ValueError):
+            make_sequences(1, seq_len=64, needles=0)
+        with self.assertRaises(ValueError):
+            make_sequences(1, seq_len=64, needles=5)
 
     def test_curriculum_returns_one_accuracy_per_stage(self):
         result = train_needle_curriculum(

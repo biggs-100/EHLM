@@ -1,8 +1,9 @@
 """Needle-in-context recall for tiny causal models.
 
-A key token and its value appear early in each sequence; a query token near
-the end asks for the value. Loss applies only at the query position, so the
-score measures whether the model carried the association inside its context.
+Several key/value pairs appear in the first half of each sequence; query
+tokens in the second half ask for one value each, in shuffled order. Loss
+applies only at query positions, so the score measures whether the model
+carried the associations inside its context.
 """
 
 import time
@@ -17,26 +18,54 @@ KEY_TOKEN = 60
 QUERY_TOKEN = 61
 
 
-def make_sequences(
-    count: int, seq_len: int = 512, seed: int = 1
-) -> tuple[torch.Tensor, torch.Tensor, int]:
-    if seq_len < 16:
-        raise ValueError("seq_len must leave room for a needle and a query")
-    generator = torch.Generator().manual_seed(seed)
-    query_pos = seq_len - 11
-    inputs = torch.randint(0, 60, (count, seq_len), generator=generator)
-    values = torch.randint(10, 50, (count,), generator=generator)
-    needle_positions = torch.randint(
-        0, query_pos - 1, (count,), generator=generator
-    )
-    rows = torch.arange(count)
-    inputs[rows, needle_positions] = KEY_TOKEN
-    inputs[rows, needle_positions + 1] = values
-    inputs[:, query_pos] = QUERY_TOKEN
+NEEDLES = 4
 
+
+def make_sequences(
+    count: int, seq_len: int = 512, seed: int = 1, needles: int = NEEDLES
+) -> tuple[torch.Tensor, torch.Tensor, tuple[int, ...]]:
+    if seq_len < 32:
+        raise ValueError("seq_len must leave room for needles and queries")
+    if not 1 <= needles <= 4:
+        raise ValueError("needles must be within [1, 4] for key tokens 60..63")
+    generator = torch.Generator().manual_seed(seed)
+    half = seq_len // 2
+    if needles > half - 1:
+        raise ValueError("needles do not fit in the first half of the sequence")
+    query_positions = tuple(
+        half + index * (half // needles) for index in range(needles)
+    )
+    inputs = torch.randint(0, 60, (count, seq_len), generator=generator)
     targets = torch.full((count, seq_len), -100, dtype=torch.long)
-    targets[:, query_pos] = values
-    return inputs, targets, query_pos
+    even_starts = torch.arange(0, half - 1, 2)
+    for row in range(count):
+        chosen = torch.randperm(len(even_starts), generator=generator)[:needles]
+        starts = sorted(even_starts[chosen].tolist())
+        values = torch.randint(10, 50, (needles,), generator=generator)
+        order = torch.randperm(needles, generator=generator).tolist()
+        for slot, start in enumerate(starts):
+            inputs[row, start] = KEY_TOKEN + slot
+            inputs[row, start + 1] = values[slot]
+        for query_index, key_slot in enumerate(order):
+            query_pos = query_positions[query_index]
+            inputs[row, query_pos] = KEY_TOKEN + key_slot
+            targets[row, query_pos] = values[key_slot]
+    return inputs, targets, query_positions
+
+
+def _supervised_accuracy(model, inputs, targets, device) -> float:
+    model.eval()
+    correct = 0
+    total = 0
+    with torch.no_grad():
+        for start in range(0, len(inputs), 32):
+            batch_inputs = inputs[start : start + 32].to(device)
+            batch_targets = targets[start : start + 32].to(device)
+            predictions = model(batch_inputs).argmax(dim=-1)
+            supervised = batch_targets != -100
+            correct += int(((predictions == batch_targets) & supervised).sum().item())
+            total += int(supervised.sum().item())
+    return correct / total if total else 0.0
 
 
 def train_needle_model(
@@ -89,7 +118,9 @@ def train_needle_model(
         )
         logits = model(train_inputs[indices])
         loss = F.cross_entropy(
-            logits[:, query_pos], train_targets[indices, query_pos]
+            logits.reshape(-1, VOCAB_SIZE),
+            train_targets[indices].reshape(-1),
+            ignore_index=-100,
         )
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -98,22 +129,14 @@ def train_needle_model(
         scheduler.step()
     train_seconds = time.perf_counter() - started
 
-    model.eval()
-    correct = 0
-    with torch.no_grad():
-        for start in range(0, len(eval_inputs), 32):
-            batch = eval_inputs[start : start + 32].to(resolved_device)
-            predictions = model(batch)[:, query_pos].argmax(dim=-1)
-            correct += int(
-                (predictions == eval_targets[start : start + 32, query_pos].to(resolved_device))
-                .sum()
-                .item()
-            )
+    accuracy = _supervised_accuracy(
+        model, eval_inputs, eval_targets, resolved_device
+    )
 
     return {
         "trunk_type": trunk_type,
         "exact_slots": exact_slots,
-        "accuracy": correct / len(eval_inputs),
+        "accuracy": accuracy,
         "train_seconds": train_seconds,
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
         "steps": steps,
@@ -175,7 +198,9 @@ def train_needle_curriculum(
             )
             logits = model(train_inputs[indices])
             loss = F.cross_entropy(
-                logits[:, query_pos], train_targets[indices, query_pos]
+                logits.reshape(-1, VOCAB_SIZE),
+                train_targets[indices].reshape(-1),
+                ignore_index=-100,
             )
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
@@ -184,26 +209,12 @@ def train_needle_curriculum(
             scheduler.step()
         stage_seconds = time.perf_counter() - stage_started
 
-        model.eval()
-        correct = 0
-        with torch.no_grad():
-            for start in range(0, len(eval_inputs), 32):
-                batch = eval_inputs[start : start + 32].to(resolved_device)
-                predictions = model(batch)[:, query_pos].argmax(dim=-1)
-                correct += int(
-                    (
-                        predictions
-                        == eval_targets[start : start + 32, query_pos].to(
-                            resolved_device
-                        )
-                    )
-                    .sum()
-                    .item()
-                )
         stages.append(
             {
                 "seq_len": seq_len,
-                "accuracy": correct / len(eval_inputs),
+                "accuracy": _supervised_accuracy(
+                    model, eval_inputs, eval_targets, resolved_device
+                ),
                 "train_seconds": stage_seconds,
             }
         )
