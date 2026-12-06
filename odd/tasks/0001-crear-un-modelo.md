@@ -56,7 +56,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T46 · Aprender la aguja con currículo de 128 a 512 posiciones   R1 · route:inline · tree:e1d8fdd550063e72120228032372054cb865ba01
 - [x] T47 · Dar supervisión densa con varias agujas por secuencia   R1 · route:inline · tree:4fd79b8e989c3eb5565088d2d15786ea8c232bdc
 - [x] T48 · Verificar que la copia se aprende a 128 posiciones con 3000 pasos   R1 · route:inline · tree:d460f479852a6b3897c5f59b41d8fd5f77743c27
-- [ ] T49 · Repetir cada consulta de aguja para densificar la señal   R1 · route:inline
+- [x] T49 · Repetir cada consulta de aguja para densificar la señal   R1 · route:inline · tree:1778fedb7d9ac3fe3c75f0e892492e2d83ced71f
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
