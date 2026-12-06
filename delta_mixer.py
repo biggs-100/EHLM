@@ -25,6 +25,7 @@ class TopKInt8DeltaMixer(nn.Module):
         soft_slots: bool = False,
         slot_temperature: float = 0.1,
         slot_blend: float = 0.5,
+        slot_quantization: str = "float32",
     ) -> None:
         super().__init__()
         if topk < 1 or topk > expanded_dim:
@@ -37,6 +38,8 @@ class TopKInt8DeltaMixer(nn.Module):
             raise ValueError("slot_temperature must be positive")
         if not 0.0 <= slot_blend <= 1.0:
             raise ValueError("slot_blend must be within [0, 1]")
+        if slot_quantization not in ("float32", "int8"):
+            raise ValueError("slot_quantization must be float32 or int8")
         self.d_model = d_model
         self.expanded_dim = expanded_dim
         self.topk = topk
@@ -46,6 +49,7 @@ class TopKInt8DeltaMixer(nn.Module):
         self.soft_slots = soft_slots
         self.slot_temperature = slot_temperature
         self.slot_blend = slot_blend
+        self.slot_quantization = slot_quantization
         self.slot_hits = 0
         self.slot_queries = 0
         self.slot_admissions = 0
@@ -74,6 +78,17 @@ class TopKInt8DeltaMixer(nn.Module):
         self.slot_sim_sum = 0.0
         self.slot_sim_max = 0.0
         self.slot_sim_histogram = [0] * 10
+
+    def _quantize_slot_storage(
+        self, tensor: torch.Tensor, dim: int
+    ) -> torch.Tensor:
+        if self.slot_quantization != "int8":
+            return tensor
+        scale = (tensor.abs().amax(dim=dim, keepdim=True) / 127.0).clamp(
+            min=1e-8
+        )
+        quantized = torch.clamp(torch.round(tensor / scale), -127, 127) * scale
+        return tensor + (quantized - tensor).detach()
 
     def _expand(self, vectors: torch.Tensor) -> torch.Tensor:
         projected = F.relu(vectors @ self.expansion.T)
@@ -244,11 +259,14 @@ class TopKInt8DeltaMixer(nn.Module):
                 for batch_index in range(batch):
                     entries = slot_data[batch_index]
                     error = float(errors[batch_index].item())
-                    previous_key = keys[batch_index, step - 1]
+                    stored_key = self._quantize_slot_storage(
+                        keys[batch_index, step - 1], dim=0
+                    )
+                    stored_value = self._quantize_slot_storage(
+                        values[batch_index, step], dim=0
+                    )
                     if len(entries) < self.exact_slots:
-                        entries.append(
-                            (error, previous_key, values[batch_index, step], step)
-                        )
+                        entries.append((error, stored_key, stored_value, step))
                         self.slot_admissions += 1
                     else:
                         smallest = min(
@@ -257,8 +275,8 @@ class TopKInt8DeltaMixer(nn.Module):
                         if error > entries[smallest][0]:
                             entries[smallest] = (
                                 error,
-                                previous_key,
-                                values[batch_index, step],
+                                stored_key,
+                                stored_value,
                                 step,
                             )
                             self.slot_admissions += 1
@@ -387,8 +405,10 @@ class TopKInt8DeltaMixer(nn.Module):
                 state = state + (quantized - state).detach()
 
             if self.exact_slots:
-                all_keys = torch.cat([slot_keys, previous_keys], dim=1)
-                all_values = torch.cat([slot_values, chunk_values], dim=1)
+                stored_keys = self._quantize_slot_storage(previous_keys, dim=2)
+                stored_values = self._quantize_slot_storage(chunk_values, dim=2)
+                all_keys = torch.cat([slot_keys, stored_keys], dim=1)
+                all_values = torch.cat([slot_values, stored_values], dim=1)
                 all_errors = torch.cat(
                     [
                         slot_errors,

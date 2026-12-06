@@ -149,6 +149,24 @@ class TinyLMTests(unittest.TestCase):
             torch.allclose(logits_first[:, :-1], logits_second[:, :-1], atol=1e-5)
         )
 
+    def test_delta_trunk_forwards_slot_quantization_to_its_mixers(self):
+        model = TinyCausalLM(
+            vocab_size=50,
+            d_model=32,
+            n_layer=2,
+            n_head=4,
+            trunk_type="delta_int8",
+            exact_slots=4,
+            slot_quantization="int8",
+        )
+
+        self.assertTrue(
+            all(
+                mixer.slot_quantization == "int8"
+                for mixer in model.delta_mixers
+            )
+        )
+
     def test_delta_trunk_exact_slots_training_reports_slot_count(self):
         result = train_and_evaluate(
             "bpe",

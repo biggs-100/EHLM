@@ -103,6 +103,7 @@ class TinyCausalLM(nn.Module):
         slot_temperature: float = 0.1,
         slot_blend: float = 0.5,
         delta_chunk_size: int | None = None,
+        slot_quantization: str = "float32",
     ) -> None:
         super().__init__()
         if trunk_type not in ("transformer", "delta_int8"):
@@ -135,6 +136,7 @@ class TinyCausalLM(nn.Module):
                         soft_slots=soft_slots,
                         slot_temperature=slot_temperature,
                         slot_blend=slot_blend,
+                        slot_quantization=slot_quantization,
                     )
                     for _ in range(n_layer)
                 ]

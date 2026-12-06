@@ -265,6 +265,40 @@ class DeltaMixerTests(unittest.TestCase):
 
         self.assertTrue(torch.allclose(outputs[0, -1], needle_value, atol=1e-4))
 
+    def test_int8_slot_storage_still_recalls_a_needle(self):
+        mixer = self._identity_mixer(exact_slots=4, slot_quantization="int8")
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        fillers = torch.randn(16, 32) * 0.01
+        inputs = torch.cat(
+            [needle_key.unsqueeze(0), needle_value.unsqueeze(0), fillers, needle_key.unsqueeze(0)]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            outputs = mixer(inputs)
+
+        self.assertTrue(torch.allclose(outputs[0, -1], needle_value, atol=0.1))
+
+    def test_chunked_int8_slot_storage_still_recalls_a_needle(self):
+        mixer = self._identity_mixer(exact_slots=4, slot_quantization="int8")
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        fillers = torch.randn(16, 32) * 0.01
+        inputs = torch.cat(
+            [needle_key.unsqueeze(0), needle_value.unsqueeze(0), fillers, needle_key.unsqueeze(0)]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            outputs = mixer.forward_chunked(inputs, chunk_size=8)
+
+        self.assertTrue(torch.allclose(outputs[0, -1], needle_value, atol=0.1))
+
+    def test_invalid_slot_quantization_is_rejected(self):
+        with self.assertRaises(ValueError):
+            TopKInt8DeltaMixer(d_model=32, slot_quantization="int4")
+
     def test_invalid_soft_slot_parameters_are_rejected(self):
         with self.assertRaises(ValueError):
             TopKInt8DeltaMixer(d_model=32, soft_slots=True, slot_temperature=0.0)

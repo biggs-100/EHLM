@@ -220,6 +220,7 @@ def train_needle_curriculum(
     slot_temperature: float = 0.1,
     slot_blend: float = 0.5,
     delta_chunk_size: int | None = None,
+    slot_quantization: str = "float32",
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -237,6 +238,7 @@ def train_needle_curriculum(
         slot_temperature=slot_temperature,
         slot_blend=slot_blend,
         delta_chunk_size=delta_chunk_size,
+        slot_quantization=slot_quantization,
     ).to(resolved_device)
 
     stages: list[dict] = []
@@ -294,6 +296,7 @@ def train_needle_curriculum(
         "slot_temperature": slot_temperature,
         "slot_blend": slot_blend,
         "delta_chunk_size": delta_chunk_size,
+        "slot_quantization": slot_quantization,
         "stages": stages,
         "train_seconds": time.perf_counter() - total_started,
         "parameters": sum(parameter.numel() for parameter in model.parameters()),

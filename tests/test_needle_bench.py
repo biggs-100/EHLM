@@ -84,6 +84,25 @@ class NeedleBenchTests(unittest.TestCase):
             all(0.0 <= stage["accuracy"] <= 1.0 for stage in result["stages"])
         )
 
+    def test_int8_slot_curriculum_reports_storage(self):
+        result = train_needle_curriculum(
+            "delta_int8",
+            exact_slots=4,
+            soft_slots=True,
+            slot_quantization="int8",
+            seq_lens=(32, 64),
+            steps_per_stage=2,
+            batch_size=4,
+            d_model=32,
+            n_layer=1,
+            device="cpu",
+        )
+
+        self.assertEqual(result["slot_quantization"], "int8")
+        self.assertTrue(
+            all(0.0 <= stage["accuracy"] <= 1.0 for stage in result["stages"])
+        )
+
     def test_short_training_returns_accuracy_in_range(self):
         result = train_needle_model(
             "delta_int8",
