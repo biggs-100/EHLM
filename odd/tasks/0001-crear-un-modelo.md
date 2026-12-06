@@ -75,6 +75,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T65 · Repetir currículo suave con 1000 pasos por etapa   R1 · route:inline · tree:90fed7804ba636d6dbc6799d314dddd291de01af
 - [x] T66 · Repetir currículo suave de 1000 pasos con 128 slots   R1 · route:inline · tree:e4e8318cf3be98bdd7bf7945b4a7854d5fb1d86a
 - [x] T67 · Repetir currículo suave de 1000 pasos con 256 slots   R1 · route:inline · tree:95c300e3af322379fb460763bf1a952186f90107
+- [x] T68 · Extender currículo suave a 1024 posiciones con 256 slots   R1 · route:inline · tree:b9066f44d5a9971f1c5ca486bc2088b4002bc434
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
