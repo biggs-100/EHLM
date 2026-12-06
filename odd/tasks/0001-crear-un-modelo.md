@@ -61,6 +61,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T51 · Corregir la admisión de slots a bigramas clave-anterior valor-actual   R1 · route:inline · tree:2a748c02fc0f91b6b05e9435e50fe13ea9a54f18
 - [x] T52 · Medir delta con slots bigrama a 3000 pasos en 128 posiciones   R1 · route:inline · tree:b93cc1f20c93995a868ffa8b6aaf47bae3f83f0d
 - [x] T53 · Medir admisión y aciertos de slots durante la evaluación de aguja   R1 · route:inline · tree:bf8207461400e2493b883adb30d6d08ccfc33cc2
+- [ ] T54 · Medir la distribución de similitud máxima de slots en evaluación de aguja   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"

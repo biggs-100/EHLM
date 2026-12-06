@@ -153,6 +153,23 @@ def train_needle_model(
     slot_admissions = sum(
         mixer.slot_admissions for mixer in getattr(model, "delta_mixers", [])
     )
+    slot_sim_count = sum(
+        mixer.slot_sim_count for mixer in getattr(model, "delta_mixers", [])
+    )
+    slot_sim_sum = sum(
+        mixer.slot_sim_sum for mixer in getattr(model, "delta_mixers", [])
+    )
+    slot_sim_max = max(
+        (mixer.slot_sim_max for mixer in getattr(model, "delta_mixers", [])),
+        default=0.0,
+    )
+    slot_sim_histogram = [
+        sum(
+            mixer.slot_sim_histogram[index]
+            for mixer in getattr(model, "delta_mixers", [])
+        )
+        for index in range(10)
+    ]
 
     return {
         "trunk_type": trunk_type,
@@ -162,6 +179,10 @@ def train_needle_model(
         "slot_queries": slot_queries,
         "slot_admissions": slot_admissions,
         "slot_hit_rate": slot_hits / slot_queries if slot_queries else 0.0,
+        "slot_sim_count": slot_sim_count,
+        "slot_sim_mean": slot_sim_sum / slot_sim_count if slot_sim_count else 0.0,
+        "slot_sim_max": slot_sim_max,
+        "slot_sim_histogram": slot_sim_histogram,
         "train_seconds": train_seconds,
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
         "steps": steps,

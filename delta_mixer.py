@@ -39,6 +39,10 @@ class TopKInt8DeltaMixer(nn.Module):
         self.slot_hits = 0
         self.slot_queries = 0
         self.slot_admissions = 0
+        self.slot_sim_count = 0
+        self.slot_sim_sum = 0.0
+        self.slot_sim_max = 0.0
+        self.slot_sim_histogram = [0] * 10
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
@@ -54,6 +58,10 @@ class TopKInt8DeltaMixer(nn.Module):
         self.slot_hits = 0
         self.slot_queries = 0
         self.slot_admissions = 0
+        self.slot_sim_count = 0
+        self.slot_sim_sum = 0.0
+        self.slot_sim_max = 0.0
+        self.slot_sim_histogram = [0] * 10
 
     def _expand(self, vectors: torch.Tensor) -> torch.Tensor:
         projected = F.relu(vectors @ self.expansion.T)
@@ -79,6 +87,17 @@ class TopKInt8DeltaMixer(nn.Module):
         best, chosen = similarities.max(dim=2)
         self.slot_queries += outputs.shape[0] * outputs.shape[1]
         self.slot_hits += int((best > self.exact_threshold).sum().item())
+        valid_best = best[slot_mask.any(dim=1)].detach().reshape(-1)
+        if valid_best.numel():
+            self.slot_sim_count += int(valid_best.numel())
+            self.slot_sim_sum += float(valid_best.sum().item())
+            self.slot_sim_max = max(
+                self.slot_sim_max, float(valid_best.max().item())
+            )
+            buckets = (valid_best * 10).floor().long().clamp(0, 9)
+            counts = torch.bincount(buckets, minlength=10).tolist()
+            for index, count in enumerate(counts):
+                self.slot_sim_histogram[index] += int(count)
         gathered = slot_values.gather(
             1, chosen.unsqueeze(-1).expand(-1, -1, slot_values.shape[2])
         )
