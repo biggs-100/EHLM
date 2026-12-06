@@ -60,22 +60,49 @@ def _delta_outputs(
     return queries @ state.T
 
 
+def _expand_keys(
+    vectors: np.ndarray, projection: np.ndarray, expansion: str
+) -> np.ndarray:
+    projected = vectors @ projection.T
+    if expansion == "relu":
+        expanded = np.maximum(projected, 0.0)
+    elif expansion == "topk16":
+        expanded = np.maximum(projected, 0.0)
+        keep = min(16, expanded.shape[1])
+        indices = np.argpartition(-expanded, keep - 1, axis=1)[:, :keep]
+        mask = np.zeros_like(expanded)
+        np.put_along_axis(mask, indices, 1.0, axis=1)
+        expanded = expanded * mask
+    elif expansion == "sign":
+        expanded = np.sign(projected)
+        expanded[expanded == 0] = 1.0
+    else:
+        raise ValueError(f"unknown expansion: {expansion}")
+    return _normalize(expanded)
+
+
 def _delta_int8_outputs(
     keys: np.ndarray,
     values: np.ndarray,
     queries: np.ndarray,
     rng: np.random.Generator,
+    expansion: str = "topk16",
+    scale_mode: str = "dynamic",
 ) -> np.ndarray:
+    if expansion not in ("relu", "topk16", "sign"):
+        raise ValueError(f"unknown expansion: {expansion}")
+    if scale_mode not in ("dynamic", "fixed"):
+        raise ValueError(f"unknown scale_mode: {scale_mode}")
     projection = rng.normal(size=(INT8_KEY_DIM, keys.shape[1]))
     projection /= np.linalg.norm(projection, axis=1, keepdims=True)
-    keys_q = _normalize(np.maximum(keys @ projection.T, 0.0))
-    queries_q = _normalize(np.maximum(queries @ projection.T, 0.0))
+    keys_q = _expand_keys(keys, projection, expansion)
+    queries_q = _expand_keys(queries, projection, expansion)
 
     state = np.zeros((values.shape[1], INT8_KEY_DIM), dtype=np.float64)
     for key, value in zip(keys_q, values, strict=True):
         predicted = state @ key
         state = state + np.outer(value - predicted, key)
-        scale = np.max(np.abs(state)) / 127.0 or 1.0
+        scale = (np.max(np.abs(state)) / 127.0 or 1.0) if scale_mode == "dynamic" else 0.01
         state = np.clip(np.round(state / scale), -127, 127) * scale
     return queries_q @ state.T
 

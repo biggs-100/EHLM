@@ -1,6 +1,8 @@
 import unittest
 
-from assoc_bench import run_bench, state_bytes
+import numpy as np
+
+from assoc_bench import _delta_int8_outputs, run_bench, state_bytes
 
 
 class AssocBenchTests(unittest.TestCase):
@@ -24,6 +26,22 @@ class AssocBenchTests(unittest.TestCase):
         rows = {row["n"]: row for row in run_bench(ns=(256,), trials=3, seed=1)}
 
         self.assertGreater(rows[256]["delta_int8"], rows[256]["delta"])
+
+    def test_topk_int8_beats_float_delta_at_256_associations(self):
+        rows = {row["n"]: row for row in run_bench(ns=(256,), trials=3, seed=1)}
+
+        self.assertGreater(rows[256]["delta_int8"], 0.6)
+        self.assertGreater(rows[256]["delta_int8"], rows[256]["delta"])
+
+    def test_delta_int8_rejects_unknown_expansion_and_scale(self):
+        keys = np.eye(4, dtype=np.float64)
+        values = np.eye(4, dtype=np.float64)
+        rng = np.random.default_rng(0)
+
+        with self.assertRaises(ValueError):
+            _delta_int8_outputs(keys, values, keys, rng, expansion="bogus")
+        with self.assertRaises(ValueError):
+            _delta_int8_outputs(keys, values, keys, rng, scale_mode="bogus")
 
     def test_budgeted_attention_never_beats_full_attention(self):
         rows = {row["n"]: row for row in run_bench(ns=(128,), trials=3, seed=1)}
