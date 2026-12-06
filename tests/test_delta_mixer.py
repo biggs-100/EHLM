@@ -154,6 +154,36 @@ class DeltaMixerTests(unittest.TestCase):
         self.assertEqual(mixer.slot_sim_count, 0)
         self.assertEqual(mixer.slot_sim_histogram, [0] * 10)
 
+    def test_sequential_slot_positions_remember_admitted_value_positions(self):
+        mixer = self._identity_mixer(exact_slots=4)
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        fillers = torch.randn(2, 32) * 0.01
+        inputs = torch.cat(
+            [needle_key.unsqueeze(0), needle_value.unsqueeze(0), fillers]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            mixer(inputs)
+
+        self.assertIn(1, mixer.last_slot_positions[0].tolist())
+
+    def test_chunked_slot_positions_remember_admitted_value_positions(self):
+        mixer = self._identity_mixer(exact_slots=4)
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        fillers = torch.randn(2, 32) * 0.01
+        inputs = torch.cat(
+            [needle_key.unsqueeze(0), needle_value.unsqueeze(0), fillers]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            mixer.forward_chunked(inputs, chunk_size=2)
+
+        self.assertIn(1, mixer.last_slot_positions[0].tolist())
+
     def test_nonpositive_topk_is_rejected(self):
         with self.assertRaises(ValueError):
             TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=0)
