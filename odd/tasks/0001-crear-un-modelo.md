@@ -62,6 +62,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T52 · Medir delta con slots bigrama a 3000 pasos en 128 posiciones   R1 · route:inline · tree:b93cc1f20c93995a868ffa8b6aaf47bae3f83f0d
 - [x] T53 · Medir admisión y aciertos de slots durante la evaluación de aguja   R1 · route:inline · tree:bf8207461400e2493b883adb30d6d08ccfc33cc2
 - [x] T54 · Medir la distribución de similitud máxima de slots en evaluación de aguja   R1 · route:inline · tree:e4178d6d696ae4c6f2474a809a9fba68aea177cc
+- [x] T55 · Barrer el umbral de slots en evaluación con bloques de 8   R1 · route:inline · tree:90e21a3bf460673b861fc0e221a50631407c6f7a
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
