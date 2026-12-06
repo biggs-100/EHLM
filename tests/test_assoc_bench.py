@@ -20,6 +20,11 @@ class AssocBenchTests(unittest.TestCase):
         self.assertGreaterEqual(rows[128]["hybrid"], 0.0)
         self.assertLessEqual(rows[128]["hybrid"], 1.0)
 
+    def test_delta_int8_beats_float_delta_at_256_associations(self):
+        rows = {row["n"]: row for row in run_bench(ns=(256,), trials=3, seed=1)}
+
+        self.assertGreater(rows[256]["delta_int8"], rows[256]["delta"])
+
     def test_budgeted_attention_never_beats_full_attention(self):
         rows = {row["n"]: row for row in run_bench(ns=(128,), trials=3, seed=1)}
 

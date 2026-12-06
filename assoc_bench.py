@@ -12,6 +12,7 @@ BUDGET_DIM = 64
 HYBRID_DELTA_DIM = 48
 HYBRID_SLOTS = 14
 EXACT_MATCH_THRESHOLD = 0.9
+INT8_KEY_DIM = 255
 
 
 def state_bytes(
@@ -57,6 +58,26 @@ def _delta_outputs(
         predicted = state @ key
         state += np.outer(value - predicted, key)
     return queries @ state.T
+
+
+def _delta_int8_outputs(
+    keys: np.ndarray,
+    values: np.ndarray,
+    queries: np.ndarray,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    projection = rng.normal(size=(INT8_KEY_DIM, keys.shape[1]))
+    projection /= np.linalg.norm(projection, axis=1, keepdims=True)
+    keys_q = _normalize(np.maximum(keys @ projection.T, 0.0))
+    queries_q = _normalize(np.maximum(queries @ projection.T, 0.0))
+
+    state = np.zeros((values.shape[1], INT8_KEY_DIM), dtype=np.float64)
+    for key, value in zip(keys_q, values, strict=True):
+        predicted = state @ key
+        state = state + np.outer(value - predicted, key)
+        scale = np.max(np.abs(state)) / 127.0 or 1.0
+        state = np.clip(np.round(state / scale), -127, 127) * scale
+    return queries_q @ state.T
 
 
 def _hybrid_outputs(
@@ -105,12 +126,14 @@ def _trial(n: int, dim: int, rng: np.random.Generator) -> dict[str, float]:
 
     delta = _delta_outputs(keys, values, queries)
     hybrid = _hybrid_outputs(keys, values, queries)
+    delta_int8 = _delta_int8_outputs(keys, values, queries, rng)
 
     return {
         "attention_full": _accuracy(full, values),
         "attention_budget": _accuracy(budget_outputs, values),
         "delta": _accuracy(delta, values),
         "hybrid": _accuracy(hybrid, values),
+        "delta_int8": _accuracy(delta_int8, values),
     }
 
 
@@ -128,6 +151,7 @@ def run_bench(
             "attention_budget": 0.0,
             "delta": 0.0,
             "hybrid": 0.0,
+            "delta_int8": 0.0,
         }
         for _ in range(trials):
             result = _trial(n, dim, rng)
@@ -138,12 +162,15 @@ def run_bench(
 
 
 def main() -> None:
-    print(f"{'n':>5} {'attention':>12} {'budget32':>12} {'delta':>12} {'hybrid':>12}")
+    print(
+        f"{'n':>5} {'attention':>12} {'budget32':>12} "
+        f"{'delta':>12} {'hybrid':>12} {'delta8':>12}"
+    )
     for row in run_bench():
         print(
             f"{row['n']:>5} {row['attention_full']:>12.3f} "
             f"{row['attention_budget']:>12.3f} {row['delta']:>12.3f} "
-            f"{row['hybrid']:>12.3f}"
+            f"{row['hybrid']:>12.3f} {row['delta_int8']:>12.3f}"
         )
 
 
