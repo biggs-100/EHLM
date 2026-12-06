@@ -69,6 +69,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T59 · Entrenar lectura suave de slots con bloques de 32   R1 · route:inline · tree:20501fa10b722501ef48ec21ac228f8ec701714b
 - [x] T60 · Entrenar lectura suave de slots con bloques de 64   R1 · route:inline · tree:1f580f8f63098184d1635ac1e3d4175f9688c67b
 - [x] T61 · Entrenar lectura suave con bloques de 64 en 512 posiciones   R1 · route:inline · tree:30e0e4be5751e4c201d7244a61af5b50499c9863
+- [x] T62 · Entrenar lectura suave en 512 posiciones con 64 slots   R1 · route:inline · tree:08a6399063cacc3463de245db58a14da114ea7b4
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
