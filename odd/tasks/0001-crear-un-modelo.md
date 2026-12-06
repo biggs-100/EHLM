@@ -52,7 +52,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T42 · Elegir el tamaño de bloque chunkwise según el lote en el mezclador   R1 · route:inline · tree:bb532a0660c60554fb8d20332359ac257ac0d11d
 - [x] T43 · Agregar slots exactos internos al mezclador delta int8   R1 · route:inline · tree:943dea1e5c0ce4e80c8dafa970defc1d494b2304
 - [x] T44 · Conectar los slots exactos en los trunks delta de ambos modelos   R1 · route:inline · tree:55ec2e9224f3cf1e6783ecb6142f26c32ae0c93f
-- [ ] T45 · Medir recuerdo de aguja dentro del contexto en ambos trunks   R1 · route:inline
+- [x] T45 · Medir recuerdo de aguja dentro del contexto en ambos trunks   R1 · route:inline · tree:93cb9b91fd3529d68087730c7f86fa05cb66a2db
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
