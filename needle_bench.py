@@ -141,14 +141,27 @@ def train_needle_model(
         scheduler.step()
     train_seconds = time.perf_counter() - started
 
+    for mixer in getattr(model, "delta_mixers", []):
+        mixer.reset_slot_stats()
     accuracy = _supervised_accuracy(
         model, eval_inputs, eval_targets, resolved_device
+    )
+    slot_hits = sum(mixer.slot_hits for mixer in getattr(model, "delta_mixers", []))
+    slot_queries = sum(
+        mixer.slot_queries for mixer in getattr(model, "delta_mixers", [])
+    )
+    slot_admissions = sum(
+        mixer.slot_admissions for mixer in getattr(model, "delta_mixers", [])
     )
 
     return {
         "trunk_type": trunk_type,
         "exact_slots": exact_slots,
         "accuracy": accuracy,
+        "slot_hits": slot_hits,
+        "slot_queries": slot_queries,
+        "slot_admissions": slot_admissions,
+        "slot_hit_rate": slot_hits / slot_queries if slot_queries else 0.0,
         "train_seconds": train_seconds,
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
         "steps": steps,

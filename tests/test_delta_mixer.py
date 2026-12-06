@@ -116,6 +116,22 @@ class DeltaMixerTests(unittest.TestCase):
 
         self.assertTrue(torch.allclose(outputs[0, -1], needle_value, atol=1e-4))
 
+    def test_slot_stats_count_queries_and_hits(self):
+        mixer = self._identity_mixer(exact_slots=4)
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        inputs = torch.cat(
+            [needle_key.unsqueeze(0), needle_value.unsqueeze(0), needle_key.unsqueeze(0)]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            mixer(inputs)
+
+        self.assertGreater(mixer.slot_queries, 0)
+        self.assertGreaterEqual(mixer.slot_hits, 1)
+        self.assertGreaterEqual(mixer.slot_admissions, 1)
+
     def test_nonpositive_topk_is_rejected(self):
         with self.assertRaises(ValueError):
             TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=0)

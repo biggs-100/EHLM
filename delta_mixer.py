@@ -36,6 +36,9 @@ class TopKInt8DeltaMixer(nn.Module):
         self.quantize_state = quantize_state
         self.exact_slots = exact_slots
         self.exact_threshold = exact_threshold
+        self.slot_hits = 0
+        self.slot_queries = 0
+        self.slot_admissions = 0
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
@@ -46,6 +49,11 @@ class TopKInt8DeltaMixer(nn.Module):
         projection = torch.randn(expanded_dim, d_model, generator=generator)
         projection /= torch.linalg.norm(projection, dim=1, keepdim=True)
         self.register_buffer("expansion", projection, persistent=False)
+
+    def reset_slot_stats(self) -> None:
+        self.slot_hits = 0
+        self.slot_queries = 0
+        self.slot_admissions = 0
 
     def _expand(self, vectors: torch.Tensor) -> torch.Tensor:
         projected = F.relu(vectors @ self.expansion.T)
@@ -69,6 +77,8 @@ class TopKInt8DeltaMixer(nn.Module):
             ~slot_mask.unsqueeze(1), -2.0
         )
         best, chosen = similarities.max(dim=2)
+        self.slot_queries += outputs.shape[0] * outputs.shape[1]
+        self.slot_hits += int((best > self.exact_threshold).sum().item())
         gathered = slot_values.gather(
             1, chosen.unsqueeze(-1).expand(-1, -1, slot_values.shape[2])
         )
@@ -168,6 +178,7 @@ class TopKInt8DeltaMixer(nn.Module):
                         entries.append(
                             (error, previous_key, values[batch_index, step])
                         )
+                        self.slot_admissions += 1
                     else:
                         smallest = min(
                             range(len(entries)), key=lambda slot: entries[slot][0]
@@ -178,6 +189,7 @@ class TopKInt8DeltaMixer(nn.Module):
                                 previous_key,
                                 values[batch_index, step],
                             )
+                            self.slot_admissions += 1
 
         return self.o_proj(torch.stack(outputs, dim=1))
 
@@ -283,6 +295,9 @@ class TopKInt8DeltaMixer(nn.Module):
                 all_mask = torch.cat([slot_mask, candidate_mask], dim=1)
                 keep = min(self.exact_slots, all_errors.shape[1])
                 top_errors, top_indices = torch.topk(all_errors, k=keep, dim=1)
+                self.slot_admissions += int(
+                    (top_indices >= self.exact_slots).sum().item()
+                )
                 slot_keys = all_keys.gather(
                     1,
                     top_indices.unsqueeze(-1).expand(
