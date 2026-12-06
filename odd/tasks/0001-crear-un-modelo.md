@@ -64,6 +64,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T54 · Medir la distribución de similitud máxima de slots en evaluación de aguja   R1 · route:inline · tree:e4178d6d696ae4c6f2474a809a9fba68aea177cc
 - [x] T55 · Barrer el umbral de slots en evaluación con bloques de 8   R1 · route:inline · tree:90e21a3bf460673b861fc0e221a50631407c6f7a
 - [x] T56 · Medir ocupación de posiciones de aguja en los slots exactos   R1 · route:inline · tree:79cfbee1d50653b04ac4fb1625f2f997ae4c0cf0
+- [ ] T57 · Medir precisión de selección de slot en consultas con aguja guardada   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"

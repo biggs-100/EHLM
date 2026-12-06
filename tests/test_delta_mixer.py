@@ -184,6 +184,46 @@ class DeltaMixerTests(unittest.TestCase):
 
         self.assertIn(1, mixer.last_slot_positions[0].tolist())
 
+    def test_sequential_chosen_positions_remember_the_selected_slot(self):
+        mixer = self._identity_mixer(exact_slots=4)
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        filler = torch.randn(32) * 0.01
+        inputs = torch.cat(
+            [
+                needle_key.unsqueeze(0),
+                needle_value.unsqueeze(0),
+                filler.unsqueeze(0),
+                needle_key.unsqueeze(0),
+            ]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            mixer(inputs)
+
+        self.assertEqual(int(mixer.last_chosen_positions[0, 3].item()), 1)
+
+    def test_chunked_chosen_positions_remember_the_selected_slot(self):
+        mixer = self._identity_mixer(exact_slots=4)
+        torch.manual_seed(0)
+        needle_key = torch.randn(32)
+        needle_value = torch.randn(32)
+        filler = torch.randn(32) * 0.01
+        inputs = torch.cat(
+            [
+                needle_key.unsqueeze(0),
+                needle_value.unsqueeze(0),
+                filler.unsqueeze(0),
+                needle_key.unsqueeze(0),
+            ]
+        ).unsqueeze(0)
+
+        with torch.no_grad():
+            mixer.forward_chunked(inputs, chunk_size=2)
+
+        self.assertEqual(int(mixer.last_chosen_positions[0, 3].item()), 1)
+
     def test_nonpositive_topk_is_rejected(self):
         with self.assertRaises(ValueError):
             TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=0)

@@ -44,6 +44,7 @@ class TopKInt8DeltaMixer(nn.Module):
         self.slot_sim_max = 0.0
         self.slot_sim_histogram = [0] * 10
         self.last_slot_positions: torch.Tensor | None = None
+        self.last_chosen_positions: torch.Tensor | None = None
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
@@ -78,6 +79,9 @@ class TopKInt8DeltaMixer(nn.Module):
         slot_keys: torch.Tensor,
         slot_values: torch.Tensor,
         slot_mask: torch.Tensor,
+        slot_positions: torch.Tensor | None = None,
+        chosen_positions: torch.Tensor | None = None,
+        output_positions: slice | torch.Tensor | None = None,
     ) -> torch.Tensor:
         if self.exact_slots == 0:
             return outputs
@@ -99,6 +103,18 @@ class TopKInt8DeltaMixer(nn.Module):
             counts = torch.bincount(buckets, minlength=10).tolist()
             for index, count in enumerate(counts):
                 self.slot_sim_histogram[index] += int(count)
+        if (
+            slot_positions is not None
+            and chosen_positions is not None
+            and output_positions is not None
+        ):
+            gathered_positions = slot_positions.gather(1, chosen)
+            valid = slot_mask.any(dim=1).unsqueeze(1).expand_as(gathered_positions)
+            chosen_positions[:, output_positions] = torch.where(
+                valid,
+                gathered_positions,
+                torch.full_like(gathered_positions, -1),
+            )
         gathered = slot_values.gather(
             1, chosen.unsqueeze(-1).expand(-1, -1, slot_values.shape[2])
         )
@@ -123,6 +139,9 @@ class TopKInt8DeltaMixer(nn.Module):
         slot_data: list[list[tuple[float, torch.Tensor, torch.Tensor, int]]] = [
             [] for _ in range(batch)
         ]
+        chosen_positions = torch.full(
+            (batch, seq_len), -1, dtype=torch.long, device=inputs.device
+        )
         for step in range(seq_len):
             key = keys[:, step]
             predicted = torch.einsum("bve,be->bv", state, key)
@@ -178,12 +197,24 @@ class TopKInt8DeltaMixer(nn.Module):
                     dtype=torch.bool,
                     device=inputs.device,
                 )
+                slot_positions = torch.tensor(
+                    [
+                        [entry[3] for entry in entries]
+                        + [-1] * (self.exact_slots - len(entries))
+                        for entries in slot_data
+                    ],
+                    dtype=torch.long,
+                    device=inputs.device,
+                )
                 output = self._apply_exact_slots(
                     output.unsqueeze(1),
                     queries[:, step].unsqueeze(1),
                     slot_keys,
                     slot_values,
                     slot_mask,
+                    slot_positions=slot_positions,
+                    chosen_positions=chosen_positions,
+                    output_positions=slice(step, step + 1),
                 ).squeeze(1)
             outputs.append(output)
 
@@ -223,8 +254,10 @@ class TopKInt8DeltaMixer(nn.Module):
                 for slot, entry in enumerate(entries):
                     positions[batch_index, slot] = entry[3]
             self.last_slot_positions = positions.detach()
+            self.last_chosen_positions = chosen_positions.detach()
         else:
             self.last_slot_positions = None
+            self.last_chosen_positions = None
 
         return self.o_proj(torch.stack(outputs, dim=1))
 
@@ -270,6 +303,9 @@ class TopKInt8DeltaMixer(nn.Module):
             dtype=torch.long,
             device=inputs.device,
         )
+        chosen_positions = torch.full(
+            (batch, seq_len), -1, dtype=torch.long, device=inputs.device
+        )
         for start in range(0, seq_len, chunk_size):
             end = min(start + chunk_size, seq_len)
             chunk_keys = keys[:, start:end]
@@ -309,7 +345,14 @@ class TopKInt8DeltaMixer(nn.Module):
             ) + torch.einsum("bsv,bst->btv", updates, torch.triu(affinity))
             if self.exact_slots:
                 chunk_outputs = self._apply_exact_slots(
-                    chunk_outputs, chunk_queries, slot_keys, slot_values, slot_mask
+                    chunk_outputs,
+                    chunk_queries,
+                    slot_keys,
+                    slot_values,
+                    slot_mask,
+                    slot_positions=slot_positions,
+                    chosen_positions=chosen_positions,
+                    output_positions=slice(start, end),
                 )
             outputs.append(chunk_outputs)
 
@@ -422,7 +465,9 @@ class TopKInt8DeltaMixer(nn.Module):
 
         if self.exact_slots:
             self.last_slot_positions = slot_positions.detach()
+            self.last_chosen_positions = chosen_positions.detach()
         else:
             self.last_slot_positions = None
+            self.last_chosen_positions = None
 
         return self.o_proj(torch.cat(outputs, dim=1))
