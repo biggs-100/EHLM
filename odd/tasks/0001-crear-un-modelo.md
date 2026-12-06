@@ -42,7 +42,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T32 · Repetir la comparación de trunks con la ruta chunkwise   R1 · route:inline · tree:fcb64e8fe991909ee4c9b2e096c90891eaaeebd5
 - [x] T33 · Usar el trunk delta int8 en el modelo compositivo de patches   R1 · route:inline · tree:f55538be3a52bbcd3efe222f905fafef6f451de5
 - [x] T34 · Medir inferencia a contexto largo del compositivo con ambos trunks   R1 · route:inline · tree:f3e22c22a2dffc8c6490044950317c5741198ebe
-- [ ] T35 · Medir el tamaño de bloque del escaneo chunkwise en el mezclador   R1 · route:inline
+- [x] T35 · Medir el tamaño de bloque del escaneo chunkwise en el mezclador   R1 · route:inline · tree:7c602085e7c478f36d659b4406c4e1cc77bd2d2b
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
