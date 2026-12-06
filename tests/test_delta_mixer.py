@@ -1,0 +1,47 @@
+import unittest
+
+import torch
+
+from delta_mixer import TopKInt8DeltaMixer
+
+
+class DeltaMixerTests(unittest.TestCase):
+    def test_forward_preserves_batch_time_and_model_shape(self):
+        mixer = TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=8)
+        inputs = torch.randn(2, 9, 32)
+
+        outputs = mixer(inputs)
+
+        self.assertEqual(tuple(outputs.shape), (2, 9, 32))
+
+    def test_future_inputs_do_not_change_past_outputs(self):
+        mixer = TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=8)
+        mixer.eval()
+        first = torch.randn(1, 6, 32)
+        second = first.clone()
+        second[:, -1] = torch.randn(32) * 10
+
+        with torch.no_grad():
+            outputs_first = mixer(first)
+            outputs_second = mixer(second)
+
+        self.assertTrue(torch.allclose(outputs_first[:, :-1], outputs_second[:, :-1]))
+
+    def test_gradient_reaches_the_key_projection(self):
+        mixer = TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=8)
+        outputs = mixer(torch.randn(2, 5, 32))
+
+        outputs.sum().backward()
+
+        gradient = mixer.k_proj.weight.grad
+        self.assertIsNotNone(gradient)
+        self.assertTrue(torch.isfinite(gradient).all())
+        self.assertGreater(float(gradient.abs().sum()), 0.0)
+
+    def test_nonpositive_topk_is_rejected(self):
+        with self.assertRaises(ValueError):
+            TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=0)
+
+
+if __name__ == "__main__":
+    unittest.main()
