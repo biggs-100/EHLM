@@ -19,6 +19,7 @@ class TopKInt8DeltaMixer(nn.Module):
         expanded_dim: int = 255,
         topk: int = 8,
         seed: int = 1234,
+        quantize_state: bool = True,
     ) -> None:
         super().__init__()
         if topk < 1 or topk > expanded_dim:
@@ -26,6 +27,7 @@ class TopKInt8DeltaMixer(nn.Module):
         self.d_model = d_model
         self.expanded_dim = expanded_dim
         self.topk = topk
+        self.quantize_state = quantize_state
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
@@ -64,12 +66,70 @@ class TopKInt8DeltaMixer(nn.Module):
             residual = values[:, step] - predicted
             state = state + torch.einsum("bv,be->bve", residual, key)
 
-            scale = (state.abs().amax(dim=(1, 2), keepdim=True) / 127.0).clamp(
-                min=1e-8
-            )
-            quantized = torch.clamp(torch.round(state / scale), -127, 127) * scale
-            state = state + (quantized - state).detach()
+            if self.quantize_state:
+                scale = (state.abs().amax(dim=(1, 2), keepdim=True) / 127.0).clamp(
+                    min=1e-8
+                )
+                quantized = (
+                    torch.clamp(torch.round(state / scale), -127, 127) * scale
+                )
+                state = state + (quantized - state).detach()
 
             outputs.append(torch.einsum("bve,be->bv", state, queries[:, step]))
 
         return self.o_proj(torch.stack(outputs, dim=1))
+
+    def forward_chunked(
+        self, inputs: torch.Tensor, chunk_size: int = 64
+    ) -> torch.Tensor:
+        """Chunkwise delta scan; int8 quantization happens at chunk boundaries."""
+        if chunk_size < 1:
+            raise ValueError("chunk_size must be positive")
+        batch, seq_len, _ = inputs.shape
+        queries = self._expand(self.q_proj(inputs))
+        keys = self._expand(self.k_proj(inputs))
+        values = self.v_proj(inputs)
+
+        state = torch.zeros(
+            batch,
+            self.d_model,
+            self.expanded_dim,
+            dtype=inputs.dtype,
+            device=inputs.device,
+        )
+        outputs = []
+        for start in range(0, seq_len, chunk_size):
+            end = min(start + chunk_size, seq_len)
+            chunk_keys = keys[:, start:end]
+            chunk_queries = queries[:, start:end]
+            chunk_values = values[:, start:end]
+
+            residuals = chunk_values - torch.einsum(
+                "bve,bce->bcv", state, chunk_keys
+            )
+            gram = torch.einsum("bce,bde->bcd", chunk_keys, chunk_keys)
+            lower = torch.tril(gram, diagonal=-1)
+            system = torch.eye(
+                end - start, dtype=inputs.dtype, device=inputs.device
+            ) + lower
+            updates = torch.linalg.solve_triangular(
+                system, residuals, upper=False
+            )
+
+            affinity = torch.einsum("bse,bte->bst", chunk_keys, chunk_queries)
+            chunk_outputs = torch.einsum(
+                "bve,bce->bcv", state, chunk_queries
+            ) + torch.einsum("bsv,bst->btv", updates, torch.triu(affinity))
+            outputs.append(chunk_outputs)
+
+            state = state + torch.einsum("bcv,bce->bve", updates, chunk_keys)
+            if self.quantize_state:
+                scale = (state.abs().amax(dim=(1, 2), keepdim=True) / 127.0).clamp(
+                    min=1e-8
+                )
+                quantized = (
+                    torch.clamp(torch.round(state / scale), -127, 127) * scale
+                )
+                state = state + (quantized - state).detach()
+
+        return self.o_proj(torch.cat(outputs, dim=1))

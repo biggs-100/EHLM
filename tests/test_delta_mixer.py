@@ -38,6 +38,27 @@ class DeltaMixerTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(gradient).all())
         self.assertGreater(float(gradient.abs().sum()), 0.0)
 
+    def test_chunked_matches_sequential_without_state_quantization(self):
+        mixer = TopKInt8DeltaMixer(
+            d_model=32, expanded_dim=255, topk=8, quantize_state=False
+        )
+        mixer.eval()
+        inputs = torch.randn(2, 37, 32)
+
+        with torch.no_grad():
+            sequential = mixer(inputs)
+            chunked = mixer.forward_chunked(inputs, chunk_size=16)
+
+        self.assertTrue(torch.allclose(chunked, sequential, atol=1e-4, rtol=1e-4))
+
+    def test_chunked_quantized_forward_preserves_shape(self):
+        mixer = TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=8)
+        inputs = torch.randn(2, 37, 32)
+
+        outputs = mixer.forward_chunked(inputs, chunk_size=16)
+
+        self.assertEqual(tuple(outputs.shape), (2, 37, 32))
+
     def test_nonpositive_topk_is_rejected(self):
         with self.assertRaises(ValueError):
             TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=0)
