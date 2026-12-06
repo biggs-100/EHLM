@@ -41,6 +41,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T31 · Usar el escaneo chunkwise en el trunk delta del LM diminuto   R1 · route:inline · tree:7734ae7d8f60adc20a3cfbf86d8ac7e6f818c6b0
 - [x] T32 · Repetir la comparación de trunks con la ruta chunkwise   R1 · route:inline · tree:fcb64e8fe991909ee4c9b2e096c90891eaaeebd5
 - [x] T33 · Usar el trunk delta int8 en el modelo compositivo de patches   R1 · route:inline · tree:f55538be3a52bbcd3efe222f905fafef6f451de5
+- [x] T34 · Medir inferencia a contexto largo del compositivo con ambos trunks   R1 · route:inline · tree:f3e22c22a2dffc8c6490044950317c5741198ebe
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
