@@ -71,7 +71,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T61 · Entrenar lectura suave con bloques de 64 en 512 posiciones   R1 · route:inline · tree:30e0e4be5751e4c201d7244a61af5b50499c9863
 - [x] T62 · Entrenar lectura suave en 512 posiciones con 64 slots   R1 · route:inline · tree:08a6399063cacc3463de245db58a14da114ea7b4
 - [x] T63 · Medir transformer directo en 512 posiciones con 3000 pasos   R1 · route:inline · tree:d48e33fa5150c91b1dd966a7549a68d46e38209e
-- [ ] T64 · Añadir lectura suave al currículo de aguja 128 a 512   R1 · route:inline
+- [x] T64 · Añadir lectura suave al currículo de aguja 128 a 512   R1 · route:inline · tree:59945261a863d69a8e5090b5d47d271f43e72252
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
