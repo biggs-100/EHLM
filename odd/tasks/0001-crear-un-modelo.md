@@ -59,6 +59,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T49 · Repetir cada consulta de aguja para densificar la señal   R1 · route:inline · tree:1778fedb7d9ac3fe3c75f0e892492e2d83ced71f
 - [x] T50 · Medir delta con y sin slots a 128 posiciones con consultas repetidas   R1 · route:inline · tree:2d4bda09cb7f91f2e271cbc8766ed19ba88dd7b0
 - [x] T51 · Corregir la admisión de slots a bigramas clave-anterior valor-actual   R1 · route:inline · tree:2a748c02fc0f91b6b05e9435e50fe13ea9a54f18
+- [x] T52 · Medir delta con slots bigrama a 3000 pasos en 128 posiciones   R1 · route:inline · tree:b93cc1f20c93995a868ffa8b6aaf47bae3f83f0d
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
