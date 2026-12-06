@@ -149,6 +149,23 @@ class TinyLMTests(unittest.TestCase):
             torch.allclose(logits_first[:, :-1], logits_second[:, :-1], atol=1e-5)
         )
 
+    def test_delta_trunk_exact_slots_training_reports_slot_count(self):
+        result = train_and_evaluate(
+            "bpe",
+            steps=2,
+            seq_len=16,
+            batch_size=2,
+            d_model=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            trunk_type="delta_int8",
+            exact_slots=4,
+        )
+
+        self.assertEqual(result["exact_slots"], 4)
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_and_evaluate(
             "patch",

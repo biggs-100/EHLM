@@ -98,6 +98,7 @@ class TinyCausalLM(nn.Module):
         n_head: int = 4,
         max_len: int = 512,
         trunk_type: str = "transformer",
+        exact_slots: int = 0,
     ) -> None:
         super().__init__()
         if trunk_type not in ("transformer", "delta_int8"):
@@ -122,7 +123,10 @@ class TinyCausalLM(nn.Module):
         else:
             self.encoder = None
             self.delta_mixers = nn.ModuleList(
-                [TopKInt8DeltaMixer(d_model=d_model) for _ in range(n_layer)]
+                [
+                    TopKInt8DeltaMixer(d_model=d_model, exact_slots=exact_slots)
+                    for _ in range(n_layer)
+                ]
             )
             self.delta_norms1 = nn.ModuleList(
                 [nn.LayerNorm(d_model) for _ in range(n_layer)]
@@ -241,6 +245,7 @@ def train_and_evaluate(
     corpus_source: str = "synthetic",
     corpus_cap: int = 32768,
     trunk_type: str = "transformer",
+    exact_slots: int = 0,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -258,6 +263,7 @@ def train_and_evaluate(
         n_layer=n_layer,
         n_head=n_head,
         trunk_type=trunk_type,
+        exact_slots=exact_slots,
     ).to(resolved_device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     resolved_warmup = (
@@ -338,6 +344,7 @@ def train_and_evaluate(
         "corpus_source": corpus_source,
         "corpus_cap": corpus_cap,
         "trunk_type": trunk_type,
+        "exact_slots": exact_slots,
         "device": str(resolved_device),
         "steps": steps,
         "train_seconds": train_seconds,

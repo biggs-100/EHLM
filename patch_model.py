@@ -108,6 +108,7 @@ class PatchByteLM(nn.Module):
         decoder_type: str = "gru",
         encoder_pooling: str = "mean",
         trunk_type: str = "transformer",
+        exact_slots: int = 0,
     ) -> None:
         super().__init__()
         if decoder_type not in ("gru", "transformer"):
@@ -147,7 +148,10 @@ class PatchByteLM(nn.Module):
         else:
             self.trunk = None
             self.delta_mixers = nn.ModuleList(
-                [TopKInt8DeltaMixer(d_model=d_model) for _ in range(n_layer)]
+                [
+                    TopKInt8DeltaMixer(d_model=d_model, exact_slots=exact_slots)
+                    for _ in range(n_layer)
+                ]
             )
             self.delta_norms1 = nn.ModuleList(
                 [nn.LayerNorm(d_model) for _ in range(n_layer)]
@@ -390,6 +394,7 @@ def train_patch_evaluate(
     encoder_pooling: str = "mean",
     corpus_cap: int = 32768,
     trunk_type: str = "transformer",
+    exact_slots: int = 0,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -413,6 +418,7 @@ def train_patch_evaluate(
         decoder_type=decoder_type,
         encoder_pooling=encoder_pooling,
         trunk_type=trunk_type,
+        exact_slots=exact_slots,
     ).to(resolved_device)
 
     pretrain_seconds = 0.0
@@ -514,6 +520,7 @@ def train_patch_evaluate(
         "decoder_type": decoder_type,
         "encoder_pooling": encoder_pooling,
         "trunk_type": trunk_type,
+        "exact_slots": exact_slots,
         "pretrain_steps": pretrain_steps,
         "pretrain_seconds": pretrain_seconds,
         "train_seconds": train_seconds,

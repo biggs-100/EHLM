@@ -226,6 +226,24 @@ class PatchModelTests(unittest.TestCase):
         self.assertEqual(result["trunk_type"], "delta_int8")
         self.assertTrue(math.isfinite(result["bits_per_byte"]))
 
+    def test_delta_trunk_exact_slots_training_reports_slot_count(self):
+        result = train_patch_evaluate(
+            steps=2,
+            seq_len=8,
+            batch_size=2,
+            d_model=32,
+            d_byte=16,
+            d_dec=32,
+            n_layer=1,
+            n_head=4,
+            device="cpu",
+            trunk_type="delta_int8",
+            exact_slots=4,
+        )
+
+        self.assertEqual(result["exact_slots"], 4)
+        self.assertTrue(math.isfinite(result["bits_per_byte"]))
+
     def test_two_training_steps_return_finite_bits_per_byte(self):
         result = train_patch_evaluate(
             steps=2,
