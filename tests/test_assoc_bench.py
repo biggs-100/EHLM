@@ -13,6 +13,13 @@ class AssocBenchTests(unittest.TestCase):
         self.assertEqual(state_bytes(delta_dim=64), 64 * 64 * 4)
         self.assertEqual(state_bytes(attention_pairs=32, dim=64), 32 * 128 * 4)
 
+    def test_hybrid_beats_budgeted_attention_at_128_associations(self):
+        rows = {row["n"]: row for row in run_bench(ns=(128,), trials=3, seed=1)}
+
+        self.assertGreaterEqual(rows[128]["hybrid"], rows[128]["attention_budget"])
+        self.assertGreaterEqual(rows[128]["hybrid"], 0.0)
+        self.assertLessEqual(rows[128]["hybrid"], 1.0)
+
     def test_budgeted_attention_never_beats_full_attention(self):
         rows = {row["n"]: row for row in run_bench(ns=(128,), trials=3, seed=1)}
 

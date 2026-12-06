@@ -29,6 +29,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T19 · Dar presupuesto largo al compositivo en español real de 256 KB   R1 · route:inline · tree:fa38765e1e42567a36779a3059ba7d03358d5abd
 - [x] T20 · Dar el mismo presupuesto largo a BPE en español real de 256 KB   R1 · route:inline · tree:c852e3d7028ad4067fdb38bbed0d303097711dd9
 - [x] T21 · Medir recuerdo asociativo de atención y DeltaNet a igual presupuesto de estado   R1 · route:inline · tree:678d8737ffd74ec00282afd0a90126ac6e09ee64
+- [ ] T22 · Medir una celda híbrida delta más slots exactos por admisión de error   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"

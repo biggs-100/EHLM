@@ -9,6 +9,9 @@ import numpy as np
 
 BUDGET_PAIRS = 32
 BUDGET_DIM = 64
+HYBRID_DELTA_DIM = 48
+HYBRID_SLOTS = 14
+EXACT_MATCH_THRESHOLD = 0.9
 
 
 def state_bytes(
@@ -56,6 +59,39 @@ def _delta_outputs(
     return queries @ state.T
 
 
+def _hybrid_outputs(
+    keys: np.ndarray, values: np.ndarray, queries: np.ndarray
+) -> np.ndarray:
+    delta_dim = HYBRID_DELTA_DIM
+    state = np.zeros((delta_dim, delta_dim), dtype=np.float64)
+    slots: list[tuple[float, int]] = []
+
+    for index, (key, value) in enumerate(zip(keys, values, strict=True)):
+        key_delta = key[:delta_dim]
+        value_delta = value[:delta_dim]
+        predicted = state @ key_delta
+        error = float(np.linalg.norm(value_delta - predicted))
+        state += np.outer(value_delta - predicted, key_delta)
+        if len(slots) < HYBRID_SLOTS:
+            slots.append((error, index))
+        else:
+            smallest = min(range(len(slots)), key=lambda slot: slots[slot][0])
+            if error > slots[smallest][0]:
+                slots[smallest] = (error, index)
+
+    outputs = np.zeros_like(values)
+    outputs[:, :delta_dim] = queries[:, :delta_dim] @ state.T
+    if slots:
+        slot_indices = [index for _error, index in slots]
+        similarities = queries @ keys[slot_indices].T
+        best_slot = np.argmax(similarities, axis=1)
+        best_similarity = similarities[np.arange(len(queries)), best_slot]
+        exact_rows = best_similarity > EXACT_MATCH_THRESHOLD
+        chosen = [slot_indices[slot] for slot in best_slot[exact_rows]]
+        outputs[exact_rows] = values[chosen]
+    return outputs
+
+
 def _trial(n: int, dim: int, rng: np.random.Generator) -> dict[str, float]:
     keys = _normalize(rng.normal(size=(n, dim)))
     values = _normalize(rng.normal(size=(n, dim)))
@@ -68,11 +104,13 @@ def _trial(n: int, dim: int, rng: np.random.Generator) -> dict[str, float]:
     budget_outputs[:kept] = _attention_outputs(keys[:kept], values[:kept], queries[:kept])
 
     delta = _delta_outputs(keys, values, queries)
+    hybrid = _hybrid_outputs(keys, values, queries)
 
     return {
         "attention_full": _accuracy(full, values),
         "attention_budget": _accuracy(budget_outputs, values),
         "delta": _accuracy(delta, values),
+        "hybrid": _accuracy(hybrid, values),
     }
 
 
@@ -85,7 +123,12 @@ def run_bench(
     rng = np.random.default_rng(seed)
     rows: list[dict] = []
     for n in ns:
-        totals = {"attention_full": 0.0, "attention_budget": 0.0, "delta": 0.0}
+        totals = {
+            "attention_full": 0.0,
+            "attention_budget": 0.0,
+            "delta": 0.0,
+            "hybrid": 0.0,
+        }
         for _ in range(trials):
             result = _trial(n, dim, rng)
             for name in totals:
@@ -95,11 +138,12 @@ def run_bench(
 
 
 def main() -> None:
-    print(f"{'n':>5} {'attention':>12} {'budget32':>12} {'delta':>12}")
+    print(f"{'n':>5} {'attention':>12} {'budget32':>12} {'delta':>12} {'hybrid':>12}")
     for row in run_bench():
         print(
             f"{row['n']:>5} {row['attention_full']:>12.3f} "
-            f"{row['attention_budget']:>12.3f} {row['delta']:>12.3f}"
+            f"{row['attention_budget']:>12.3f} {row['delta']:>12.3f} "
+            f"{row['hybrid']:>12.3f}"
         )
 
 
