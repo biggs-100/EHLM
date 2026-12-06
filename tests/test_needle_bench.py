@@ -29,6 +29,14 @@ class NeedleBenchTests(unittest.TestCase):
             for position in key_positions:
                 self.assertLess(int(row[position + 1]), 50)
 
+    def test_repeated_queries_supervise_each_needle_four_times(self):
+        inputs, targets, query_positions = make_sequences(
+            4, seq_len=128, seed=5, needles=4, repeats=4
+        )
+
+        self.assertEqual(len(query_positions), 16)
+        self.assertTrue(((targets != -100).sum(dim=1) == 16).all())
+
     def test_make_sequences_rejects_invalid_needle_counts(self):
         with self.assertRaises(ValueError):
             make_sequences(1, seq_len=64, needles=0)

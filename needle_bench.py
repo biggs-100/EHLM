@@ -22,18 +22,27 @@ NEEDLES = 4
 
 
 def make_sequences(
-    count: int, seq_len: int = 512, seed: int = 1, needles: int = NEEDLES
+    count: int,
+    seq_len: int = 512,
+    seed: int = 1,
+    needles: int = NEEDLES,
+    repeats: int = 1,
 ) -> tuple[torch.Tensor, torch.Tensor, tuple[int, ...]]:
     if seq_len < 32:
         raise ValueError("seq_len must leave room for needles and queries")
     if not 1 <= needles <= 4:
         raise ValueError("needles must be within [1, 4] for key tokens 60..63")
+    if repeats < 1:
+        raise ValueError("repeats must be positive")
     generator = torch.Generator().manual_seed(seed)
     half = seq_len // 2
     if needles > half - 1:
         raise ValueError("needles do not fit in the first half of the sequence")
+    total_queries = needles * repeats
+    if total_queries > half:
+        raise ValueError("queries do not fit in the second half of the sequence")
     query_positions = tuple(
-        half + index * (half // needles) for index in range(needles)
+        half + index * (half // total_queries) for index in range(total_queries)
     )
     inputs = torch.randint(0, 60, (count, seq_len), generator=generator)
     targets = torch.full((count, seq_len), -100, dtype=torch.long)
@@ -42,11 +51,13 @@ def make_sequences(
         chosen = torch.randperm(len(even_starts), generator=generator)[:needles]
         starts = sorted(even_starts[chosen].tolist())
         values = torch.randint(10, 50, (needles,), generator=generator)
-        order = torch.randperm(needles, generator=generator).tolist()
+        repeated_keys = [slot for slot in range(needles) for _ in range(repeats)]
+        order = torch.randperm(total_queries, generator=generator).tolist()
         for slot, start in enumerate(starts):
             inputs[row, start] = KEY_TOKEN + slot
             inputs[row, start + 1] = values[slot]
-        for query_index, key_slot in enumerate(order):
+        for query_index, shuffled_index in enumerate(order):
+            key_slot = repeated_keys[shuffled_index]
             query_pos = query_positions[query_index]
             inputs[row, query_pos] = KEY_TOKEN + key_slot
             targets[row, query_pos] = values[key_slot]
@@ -80,16 +91,17 @@ def train_needle_model(
     lr: float = 3e-3,
     seed: int = 42,
     device: str | None = None,
+    repeats: int = 1,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
         device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
     train_inputs, train_targets, query_pos = make_sequences(
-        512, seq_len=seq_len, seed=seed + 1
+        512, seq_len=seq_len, seed=seed + 1, repeats=repeats
     )
     eval_inputs, eval_targets, _ = make_sequences(
-        256, seq_len=seq_len, seed=seed + 2
+        256, seq_len=seq_len, seed=seed + 2, repeats=repeats
     )
 
     model = TinyCausalLM(
@@ -141,6 +153,7 @@ def train_needle_model(
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
         "steps": steps,
         "seq_len": seq_len,
+        "repeats": repeats,
     }
 
 
@@ -156,6 +169,7 @@ def train_needle_curriculum(
     lr: float = 3e-3,
     seed: int = 42,
     device: str | None = None,
+    repeats: int = 1,
 ) -> dict:
     torch.manual_seed(seed)
     resolved_device = torch.device(
@@ -175,10 +189,10 @@ def train_needle_curriculum(
     total_started = time.perf_counter()
     for stage_index, seq_len in enumerate(seq_lens):
         train_inputs, train_targets, query_pos = make_sequences(
-            512, seq_len=seq_len, seed=seed + 1 + stage_index
+            512, seq_len=seq_len, seed=seed + 1 + stage_index, repeats=repeats
         )
         eval_inputs, eval_targets, _ = make_sequences(
-            256, seq_len=seq_len, seed=seed + 101 + stage_index
+            256, seq_len=seq_len, seed=seed + 101 + stage_index, repeats=repeats
         )
         train_inputs = train_inputs.to(resolved_device)
         train_targets = train_targets.to(resolved_device)
