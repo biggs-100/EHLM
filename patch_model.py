@@ -275,7 +275,7 @@ class PatchByteLM(nn.Module):
                 self.delta_norms2,
                 strict=True,
             ):
-                hidden = hidden + mixer.forward_chunked(norm1(hidden), chunk_size=128)
+                hidden = hidden + mixer.forward_chunked(norm1(hidden))
                 hidden = hidden + ffn(norm2(hidden))
         else:
             mask = torch.triu(

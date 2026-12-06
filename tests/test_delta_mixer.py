@@ -59,6 +59,14 @@ class DeltaMixerTests(unittest.TestCase):
 
         self.assertEqual(tuple(outputs.shape), (2, 37, 32))
 
+    def test_chunked_default_chunk_size_preserves_shape(self):
+        mixer = TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=8)
+        inputs = torch.randn(1, 40, 32)
+
+        outputs = mixer.forward_chunked(inputs)
+
+        self.assertEqual(tuple(outputs.shape), (1, 40, 32))
+
     def test_nonpositive_topk_is_rejected(self):
         with self.assertRaises(ValueError):
             TopKInt8DeltaMixer(d_model=32, expanded_dim=255, topk=0)

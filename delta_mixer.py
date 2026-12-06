@@ -80,9 +80,11 @@ class TopKInt8DeltaMixer(nn.Module):
         return self.o_proj(torch.stack(outputs, dim=1))
 
     def forward_chunked(
-        self, inputs: torch.Tensor, chunk_size: int = 64
+        self, inputs: torch.Tensor, chunk_size: int | None = None
     ) -> torch.Tensor:
         """Chunkwise delta scan; int8 quantization happens at chunk boundaries."""
+        if chunk_size is None:
+            chunk_size = 1024 if inputs.shape[0] == 1 else 128
         if chunk_size < 1:
             raise ValueError("chunk_size must be positive")
         batch, seq_len, _ = inputs.shape
