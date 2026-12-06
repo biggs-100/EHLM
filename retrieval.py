@@ -17,6 +17,29 @@ from segmenter import ByteEntropyPredictor, entropy_segment
 
 ROOT = Path(__file__).resolve().parent
 TOKEN_PATTERN = re.compile(r"[a-záéíóúñü0-9_]+")
+HEADING_PATTERN = re.compile(rb"Cap\xc3\xadtulo\s+([IVXLCDM]+)\.")
+ORDINALS = {
+    1: "primero",
+    2: "segundo",
+    3: "tercero",
+    4: "cuarto",
+    5: "quinto",
+    6: "sexto",
+    7: "séptimo",
+    8: "octavo",
+    9: "noveno",
+    10: "décimo",
+    11: "undécimo",
+    12: "duodécimo",
+    13: "decimotercero",
+    14: "decimocuarto",
+    15: "decimoquinto",
+    16: "decimosexto",
+    17: "decimoséptimo",
+    18: "decimoctavo",
+    19: "decimonoveno",
+    20: "vigésimo",
+}
 ABS_THRESHOLD = 3.8
 REL_THRESHOLD = 2.5
 
@@ -94,6 +117,38 @@ def build_chunks(data: bytes, target_bytes: int = 1200) -> list[str]:
     ]
 
 
+def _roman_to_int(numeral: str) -> int:
+    values = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+    total = 0
+    previous = 0
+    for symbol in reversed(numeral):
+        value = values[symbol]
+        total += -value if value < previous else value
+        previous = max(previous, value)
+    return total
+
+
+def build_heading_chunks(data: bytes, target_bytes: int = 1200) -> list[str]:
+    """Chunk by segments, prefixing each chunk with its normalized chapter."""
+    matches = list(HEADING_PATTERN.finditer(data))
+    if not matches:
+        return build_chunks(data, target_bytes)
+
+    chunks: list[str] = []
+    starts = [0] + [match.start() for match in matches]
+    headings = [""] + [match.group(1).decode("ascii") for match in matches]
+    for position, (start, numeral) in enumerate(zip(starts, headings, strict=True)):
+        end = starts[position + 1] if position + 1 < len(starts) else len(data)
+        segment_chunks = build_chunks(data[start:end], target_bytes)
+        if numeral:
+            number = _roman_to_int(numeral)
+            ordinal = ORDINALS.get(number, str(number))
+            prefix = f"capítulo {ordinal} capítulo {numeral.lower()} capítulo {number}"
+            segment_chunks = [f"{prefix}\n{chunk}" for chunk in segment_chunks]
+        chunks.extend(segment_chunks)
+    return chunks
+
+
 def load_corpus_bytes(source: str) -> bytes:
     if source == "spanish":
         paths = sorted((ROOT / "data" / "raw" / "spanish").glob("*.txt"))
@@ -109,7 +164,11 @@ def load_corpus_bytes(source: str) -> bytes:
 
 
 def build_index(source: str, target_bytes: int = 1200) -> tuple[BM25Index, list[str]]:
-    chunks = build_chunks(load_corpus_bytes(source), target_bytes)
+    data = load_corpus_bytes(source)
+    if source == "spanish":
+        chunks = build_heading_chunks(data, target_bytes)
+    else:
+        chunks = build_chunks(data, target_bytes)
     return BM25Index(chunks), chunks
 
 

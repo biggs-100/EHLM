@@ -1,7 +1,7 @@
 import unittest
 from collections import Counter
 
-from retrieval import BM25Index, group_patches
+from retrieval import BM25Index, build_heading_chunks, group_patches
 
 
 class RetrievalTests(unittest.TestCase):
@@ -30,6 +30,19 @@ class RetrievalTests(unittest.TestCase):
         results = index.search("velar las armas", top_k=2)
 
         self.assertEqual(results[0][0], 0)
+
+    def test_heading_chunks_carry_their_normalized_chapter(self):
+        data = (
+            "Capítulo I. De la primera salida\n"
+            "Don Quijote sale de su tierra con armas viejas.\n"
+            "Capítulo III. Donde se cuenta la manera graciosa\n"
+            "de don Quijote en ser armado caballero en la venta.\n"
+        ).encode("utf-8")
+
+        chunks = build_heading_chunks(data, target_bytes=200)
+
+        self.assertTrue(any("capítulo tercero" in chunk.lower() for chunk in chunks))
+        self.assertTrue(any("capítulo primero" in chunk.lower() for chunk in chunks))
 
     def test_group_patches_preserves_every_byte(self):
         patches = [b"hola ", b"mun", b"do", b" cruel"]
