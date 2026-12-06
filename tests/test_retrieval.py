@@ -19,6 +19,18 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(results[0][0], 0)
         self.assertGreater(results[0][1], 0.0)
 
+    def test_bm25_phrase_outranks_scattered_words(self):
+        index = BM25Index(
+            [
+                "Don Quijote decidió velar las armas en la capilla del castillo.",
+                "Velar velar armas armas las las don don quijote quijote.",
+            ]
+        )
+
+        results = index.search("velar las armas", top_k=2)
+
+        self.assertEqual(results[0][0], 0)
+
     def test_group_patches_preserves_every_byte(self):
         patches = [b"hola ", b"mun", b"do", b" cruel"]
         chunks = group_patches(patches, target_bytes=6)

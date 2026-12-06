@@ -25,12 +25,18 @@ def tokenize(text: str) -> list[str]:
     return TOKEN_PATTERN.findall(text.lower())
 
 
+def _terms(text: str) -> list[str]:
+    tokens = tokenize(text)
+    bigrams = [f"{left}_{right}" for left, right in zip(tokens, tokens[1:])]
+    return tokens + bigrams
+
+
 class BM25Index:
     def __init__(self, documents: list[str], k1: float = 1.5, b: float = 0.75) -> None:
         self.documents = documents
         self.k1 = k1
         self.b = b
-        self.counters = [Counter(tokenize(document)) for document in documents]
+        self.counters = [Counter(_terms(document)) for document in documents]
         self.lengths = [sum(counter.values()) for counter in self.counters]
         self.average_length = (
             sum(self.lengths) / len(self.lengths) if self.lengths else 0.0
@@ -45,7 +51,7 @@ class BM25Index:
         }
 
     def search(self, query: str, top_k: int = 3) -> list[tuple[int, float]]:
-        terms = tokenize(query)
+        terms = _terms(query)
         if not terms or not self.documents:
             return []
         scores: list[tuple[int, float]] = []
@@ -137,7 +143,7 @@ def main() -> None:
     cases = [
         (
             "spanish",
-            "Según el capítulo tercero, ¿qué hace don Quijote en la venta antes de partir, en especial con sus armas?",
+            "Según el capítulo tercero, ¿qué hace don Quijote en la venta antes de partir, en especial al velar las armas?",
         ),
         (
             "code",
@@ -146,7 +152,7 @@ def main() -> None:
     ]
     for source, question in cases:
         index, chunks = build_index(source)
-        hits = index.search(question, top_k=3)
+        hits = index.search(question, top_k=5)
         retrieved = [chunks[index] for index, _score in hits]
         print(f"{source}: chunks={len(chunks)} hits={hits}", flush=True)
         answer = ask_donor(question, retrieved)
