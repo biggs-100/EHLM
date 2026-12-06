@@ -78,7 +78,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T68 · Extender currículo suave a 1024 posiciones con 256 slots   R1 · route:inline · tree:b9066f44d5a9971f1c5ca486bc2088b4002bc434
 - [x] T69 · Repetir currículo a 1024 posiciones con 512 slots   R1 · route:inline · tree:43527e726c397efb8aa0f8134b84910f55cf446f
 - [x] T70 · Repetir currículo a 1024 posiciones con 1024 slots   R1 · route:inline · tree:ace2e7b4c218e08a1712da9fad5cd2ef4e73fa51
-- [ ] T71 · Simular almacenamiento int8 de claves y valores de slot   R1 · route:inline
+- [x] T71 · Simular almacenamiento int8 de claves y valores de slot   R1 · route:inline · tree:5913249b0ed7a3cbbc85fd1d5bd15f7aa9e06c66
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
