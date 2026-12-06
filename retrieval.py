@@ -6,6 +6,7 @@ The donor is consumed through the local Ollama API; no network is needed
 beyond loopback.
 """
 
+import ast
 import json
 import math
 import re
@@ -149,21 +150,126 @@ def build_heading_chunks(data: bytes, target_bytes: int = 1200) -> list[str]:
     return chunks
 
 
+def build_code_chunks(files: dict[str, str], target_bytes: int = 1200) -> list[str]:
+    """Chunk Python files by top-level definition, keeping module constants."""
+
+    def node_start(node: ast.AST) -> int:
+        starts = [node.lineno]  # type: ignore[attr-defined]
+        starts.extend(
+            decorator.lineno for decorator in getattr(node, "decorator_list", [])
+        )
+        return min(starts)
+
+    def split_lines(prefix: str, segment_lines: list[str]) -> list[str]:
+        parts: list[str] = []
+        current: list[str] = []
+        current_len = len(prefix.encode("utf-8"))
+        for line in segment_lines:
+            line_len = len(line.encode("utf-8")) + 1
+            if current and current_len + line_len > target_bytes:
+                parts.append(prefix + "\n".join(current))
+                current = []
+                current_len = len(prefix.encode("utf-8"))
+            current.append(line)
+            current_len += line_len
+        if current:
+            parts.append(prefix + "\n".join(current))
+        return parts
+
+    chunks: list[str] = []
+    for filename, text in files.items():
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            chunks.extend(build_chunks(text.encode("utf-8"), target_bytes))
+            continue
+        lines = text.splitlines()
+        definitions = [
+            node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        ]
+        if not definitions:
+            chunks.extend(build_chunks(text.encode("utf-8"), target_bytes))
+            continue
+
+        first_start = node_start(definitions[0])
+        header = "\n".join(lines[: first_start - 1]).strip()
+        header_prefix = ""
+        if header:
+            chunks.extend(split_lines(f"# {filename}\n", header.splitlines()))
+            budget = max(0, target_bytes // 3)
+            kept: list[str] = []
+            used = 0
+            for line in header.splitlines():
+                size = len(line.encode("utf-8")) + 1
+                if kept and used + size > budget:
+                    break
+                kept.append(line)
+                used += size
+            header_prefix = "\n".join(kept)
+
+        for node in definitions:
+            segment_lines = lines[node_start(node) - 1 : node.end_lineno]
+            prefix = f"# {filename} {node.name}\n"
+            if header_prefix:
+                prefix += f"{header_prefix}\n\n"
+            combined = prefix + "\n".join(segment_lines)
+            if len(combined.encode("utf-8")) <= target_bytes:
+                chunks.append(combined)
+            else:
+                chunks.extend(split_lines(prefix, segment_lines))
+
+        definition_ids = {id(node) for node in definitions}
+        for node in tree.body:
+            if id(node) in definition_ids or node.lineno < first_start:
+                continue
+            segment = "\n".join(lines[node.lineno - 1 : node.end_lineno])
+            chunks.append(f"# {filename}\n{segment}")
+
+        spans = sorted(
+            (node_start(node) if id(node) in definition_ids else node.lineno, node.end_lineno)
+            for node in tree.body
+        )
+        covered_end = first_start - 1
+        gaps: list[list[str]] = []
+        for start, end in spans:
+            if start > covered_end + 1:
+                gaps.append(lines[covered_end : start - 1])
+            covered_end = max(covered_end, end)
+        if covered_end < len(lines):
+            gaps.append(lines[covered_end:])
+        for gap_lines in gaps:
+            if any(line.strip() for line in gap_lines):
+                chunks.extend(split_lines(f"# {filename}\n", gap_lines))
+    return chunks
+
+
+def load_code_files() -> dict[str, str]:
+    files: dict[str, str] = {}
+    for path in sorted(ROOT.glob("*.py")):
+        if path.name in {"retrieval.py", "real_corpus.py"}:
+            continue
+        files[path.name] = path.read_text(encoding="utf-8", errors="ignore")
+    return files
+
+
 def load_corpus_bytes(source: str) -> bytes:
     if source == "spanish":
         paths = sorted((ROOT / "data" / "raw" / "spanish").glob("*.txt"))
     elif source == "code":
-        paths = [
-            path
-            for path in sorted(ROOT.glob("*.py"))
-            if path.name not in {"retrieval.py", "real_corpus.py"}
-        ]
+        return b"\n\n".join(
+            text.encode("utf-8") for text in load_code_files().values()
+        )
     else:
         raise ValueError(f"unknown source: {source}")
     return b"".join(path.read_bytes() for path in paths)
 
 
 def build_index(source: str, target_bytes: int = 1200) -> tuple[BM25Index, list[str]]:
+    if source == "code":
+        chunks = build_code_chunks(load_code_files(), target_bytes)
+        return BM25Index(chunks), chunks
     data = load_corpus_bytes(source)
     if source == "spanish":
         chunks = build_heading_chunks(data, target_bytes)
