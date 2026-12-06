@@ -1,0 +1,36 @@
+import unittest
+from collections import Counter
+
+from retrieval import BM25Index, group_patches
+
+
+class RetrievalTests(unittest.TestCase):
+    def test_bm25_ranks_the_relevant_spanish_chunk_first(self):
+        index = BM25Index(
+            [
+                "La caché KV crece con el contexto del modelo.",
+                "El desayuno incluye café con leche y tostadas.",
+                "La memoria del proceso se mide en bytes.",
+            ]
+        )
+
+        results = index.search("caché KV contexto", top_k=2)
+
+        self.assertEqual(results[0][0], 0)
+        self.assertGreater(results[0][1], 0.0)
+
+    def test_group_patches_preserves_every_byte(self):
+        patches = [b"hola ", b"mun", b"do", b" cruel"]
+        chunks = group_patches(patches, target_bytes=6)
+
+        self.assertEqual(b"".join(chunks), b"hola mundo cruel")
+        self.assertTrue(all(len(chunk) <= 6 or len(chunk) == len(patches[0]) for chunk in chunks))
+
+    def test_bm25_handles_an_empty_query_without_error(self):
+        index = BM25Index(["documento único"])
+
+        self.assertEqual(index.search("", top_k=1), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

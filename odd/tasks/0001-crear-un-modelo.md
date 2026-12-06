@@ -44,6 +44,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T34 · Medir inferencia a contexto largo del compositivo con ambos trunks   R1 · route:inline · tree:f3e22c22a2dffc8c6490044950317c5741198ebe
 - [x] T35 · Medir el tamaño de bloque del escaneo chunkwise en el mezclador   R1 · route:inline · tree:7c602085e7c478f36d659b4406c4e1cc77bd2d2b
 - [x] T36 · Medir una línea base donante local con retrieval para decidir el pivote   R1 · route:inline · tree:2e2305f56a16cbc636444b3d4d2581a775368124
+- [ ] T37 · Conectar retrieval BM25 con segmentación al donante local   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
