@@ -83,6 +83,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T73 · Agregar helper multi-semilla con media y rango por etapa   R1 · route:inline · tree:fa5b0482f6a64df7423361ba6c33273d4e10a5dc
 - [x] T74 · Comparar delta solo contra delta con slots a igual presupuesto de bytes   R1 · route:inline · tree:50157032fbe1ff5df1cf2edbb30fc243c56387b6
 - [x] T75 · Repetir la comparación a igual presupuesto con clave dispersa   R1 · route:inline · tree:7b882c5749adc3c7a04484bb121ec62ef608569c
+- [x] T76 · Extender la comparación a igual presupuesto a 1024 posiciones   R1 · route:inline · tree:99bc86682b6b36e15b67f44ebbdcf48a5a99d2d2
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
