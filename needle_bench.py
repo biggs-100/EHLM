@@ -303,6 +303,44 @@ def train_needle_curriculum(
     }
 
 
+def summarize_curriculum_seeds(results: list[dict]) -> list[dict]:
+    if not results:
+        raise ValueError("at least one curriculum result is required")
+    stage_counts = {len(result["stages"]) for result in results}
+    if len(stage_counts) != 1:
+        raise ValueError("all curriculum results must have the same stages")
+    summaries = []
+    for index in range(len(results[0]["stages"])):
+        seq_lens = {result["stages"][index]["seq_len"] for result in results}
+        if len(seq_lens) != 1:
+            raise ValueError("curriculum stages must align by seq_len")
+        accuracies = [
+            result["stages"][index]["accuracy"] for result in results
+        ]
+        summaries.append(
+            {
+                "seq_len": results[0]["stages"][index]["seq_len"],
+                "accuracy_mean": sum(accuracies) / len(accuracies),
+                "accuracy_min": min(accuracies),
+                "accuracy_max": max(accuracies),
+            }
+        )
+    return summaries
+
+
+def train_needle_curriculum_across_seeds(
+    seeds: tuple[int, ...] = (42, 43, 44), **kwargs
+) -> dict:
+    if not seeds:
+        raise ValueError("seeds must be non-empty")
+    runs = [train_needle_curriculum(seed=seed, **kwargs) for seed in seeds]
+    return {
+        "seeds": list(seeds),
+        "stages": summarize_curriculum_seeds(runs),
+        "train_seconds": sum(run["train_seconds"] for run in runs),
+    }
+
+
 def main() -> None:
     for trunk_type, exact_slots in (
         ("transformer", 0),

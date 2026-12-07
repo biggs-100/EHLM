@@ -3,7 +3,9 @@ import unittest
 from needle_bench import (
     QUERY_TOKEN,
     make_sequences,
+    summarize_curriculum_seeds,
     train_needle_curriculum,
+    train_needle_curriculum_across_seeds,
     train_needle_model,
 )
 
@@ -83,6 +85,69 @@ class NeedleBenchTests(unittest.TestCase):
         self.assertTrue(
             all(0.0 <= stage["accuracy"] <= 1.0 for stage in result["stages"])
         )
+
+    def test_curriculum_seed_summary_reports_mean_and_range(self):
+        summary = summarize_curriculum_seeds(
+            [
+                {
+                    "stages": [
+                        {"seq_len": 32, "accuracy": 0.2},
+                        {"seq_len": 64, "accuracy": 0.4},
+                    ]
+                },
+                {
+                    "stages": [
+                        {"seq_len": 32, "accuracy": 0.4},
+                        {"seq_len": 64, "accuracy": 0.6},
+                    ]
+                },
+            ]
+        )
+
+        self.assertEqual([stage["seq_len"] for stage in summary], [32, 64])
+        self.assertAlmostEqual(summary[0]["accuracy_mean"], 0.3)
+        self.assertAlmostEqual(summary[0]["accuracy_min"], 0.2)
+        self.assertAlmostEqual(summary[0]["accuracy_max"], 0.4)
+        self.assertAlmostEqual(summary[1]["accuracy_mean"], 0.5)
+        self.assertAlmostEqual(summary[1]["accuracy_min"], 0.4)
+        self.assertAlmostEqual(summary[1]["accuracy_max"], 0.6)
+
+    def test_curriculum_seed_summary_rejects_bad_inputs(self):
+        with self.assertRaises(ValueError):
+            summarize_curriculum_seeds([])
+        with self.assertRaises(ValueError):
+            summarize_curriculum_seeds(
+                [
+                    {"stages": [{"seq_len": 32, "accuracy": 0.2}]},
+                    {
+                        "stages": [
+                            {"seq_len": 32, "accuracy": 0.4},
+                            {"seq_len": 64, "accuracy": 0.6},
+                        ]
+                    },
+                ]
+            )
+
+    def test_across_seeds_returns_one_summary_per_stage(self):
+        result = train_needle_curriculum_across_seeds(
+            seeds=(1, 2),
+            trunk_type="delta_int8",
+            exact_slots=4,
+            seq_lens=(32, 64),
+            steps_per_stage=2,
+            batch_size=4,
+            d_model=32,
+            n_layer=1,
+            device="cpu",
+        )
+
+        self.assertEqual(result["seeds"], [1, 2])
+        self.assertEqual(
+            [stage["seq_len"] for stage in result["stages"]], [32, 64]
+        )
+        for stage in result["stages"]:
+            self.assertLessEqual(stage["accuracy_min"], stage["accuracy_mean"])
+            self.assertLessEqual(stage["accuracy_mean"], stage["accuracy_max"])
 
     def test_int8_slot_curriculum_reports_storage(self):
         result = train_needle_curriculum(

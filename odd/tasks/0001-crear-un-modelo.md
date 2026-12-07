@@ -80,6 +80,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T70 · Repetir currículo a 1024 posiciones con 1024 slots   R1 · route:inline · tree:ace2e7b4c218e08a1712da9fad5cd2ef4e73fa51
 - [x] T71 · Simular almacenamiento int8 de claves y valores de slot   R1 · route:inline · tree:5913249b0ed7a3cbbc85fd1d5bd15f7aa9e06c66
 - [x] T72 · Medir variación entre semillas de la etapa 1024 en fp32 e int8   R1 · route:inline · tree:39e94aa772dc614fc076e5ed91331b292fd8f3ff
+- [ ] T73 · Agregar helper multi-semilla con media y rango por etapa   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
