@@ -93,6 +93,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T83 · Publicar repo en GitHub y preparar humo de Colab   R1 · route:inline · tree:1ebd276eb219e3b5b7b59d4c2e532d0120385b1f
 - [x] T84 · Agregar marcador de paquete tests para imports en Colab   R1 · route:inline · tree:cd2fb0cc412f2e2292983c805bcb441c6ff52b27
 - [x] T85 · Saltar tests de corpus real cuando el dato no está en el checkout   R1 · route:inline · tree:b9a0e9b84cbd3c909e996c55b3fc4591f1e7befd
+- [ ] T86 · Crear piloto de destilación con maestro congelado en Colab   R1 · route:inline
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
