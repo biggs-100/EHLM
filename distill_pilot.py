@@ -43,14 +43,16 @@ def save_checkpoint_atomic(path, payload):
     os.replace(temporary, path)
 
 
-def build_student(vocab_size, d_model=128, n_layer=4, exact_slots=16):
+def build_student(
+    vocab_size, d_model=128, n_layer=4, exact_slots=16, trunk_type="delta_int8"
+):
     model = TinyCausalLM(
         vocab_size=vocab_size,
         d_model=d_model,
         n_layer=n_layer,
         n_head=4,
         max_len=4096,
-        trunk_type="delta_int8",
+        trunk_type=trunk_type,
         exact_slots=exact_slots,
         soft_slots=True,
         slot_temperature=0.1,
@@ -98,6 +100,9 @@ def main():
     parser.add_argument("--d-model", type=int, default=128)
     parser.add_argument("--n-layer", type=int, default=4)
     parser.add_argument("--exact-slots", type=int, default=16)
+    parser.add_argument(
+        "--trunk", choices=["delta_int8", "transformer"], default="delta_int8"
+    )
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--temperature", type=float, default=2.0)
     parser.add_argument("--topk", type=int, default=50)
@@ -152,11 +157,13 @@ def main():
         d_model=args.d_model,
         n_layer=args.n_layer,
         exact_slots=args.exact_slots,
+        trunk_type=args.trunk,
     ).to(device)
     print(
         json.dumps(
             {
                 "event": "student",
+                "trunk": args.trunk,
                 "parameters": sum(p.numel() for p in student.parameters()),
             }
         ),

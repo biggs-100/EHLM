@@ -15,6 +15,15 @@ class DistillPilotTests(unittest.TestCase):
         self.assertLess(float(student.position_embedding.weight.std()), 0.05)
         self.assertIs(student.lm_head.weight, student.token_embedding.weight)
 
+    def test_build_student_can_build_transformer_control(self):
+        student = build_student(
+            vocab_size=1000, d_model=32, n_layer=1, trunk_type="transformer"
+        )
+
+        self.assertEqual(len(student.delta_mixers), 0)
+        self.assertIsNotNone(student.encoder)
+        self.assertIs(student.lm_head.weight, student.token_embedding.weight)
+
     def test_topk_loss_is_zero_for_identical_logits(self):
         torch.manual_seed(0)
         logits = torch.randn(2, 3, 20)
