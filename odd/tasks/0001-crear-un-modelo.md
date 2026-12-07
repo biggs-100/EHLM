@@ -84,6 +84,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T74 · Comparar delta solo contra delta con slots a igual presupuesto de bytes   R1 · route:inline · tree:50157032fbe1ff5df1cf2edbb30fc243c56387b6
 - [x] T75 · Repetir la comparación a igual presupuesto con clave dispersa   R1 · route:inline · tree:7b882c5749adc3c7a04484bb121ec62ef608569c
 - [x] T76 · Extender la comparación a igual presupuesto a 1024 posiciones   R1 · route:inline · tree:99bc86682b6b36e15b67f44ebbdcf48a5a99d2d2
+- [x] T77 · Repetir currículo a 1024 con lr 1e-3 y tres semillas   R1 · route:inline · tree:05f1119f8bc4341c236bb71e78517a9fbe13f05e
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
