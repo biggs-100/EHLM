@@ -323,6 +323,7 @@ def summarize_curriculum_seeds(results: list[dict]) -> list[dict]:
         summaries.append(
             {
                 "seq_len": results[0]["stages"][index]["seq_len"],
+                "accuracies": accuracies,
                 "accuracy_mean": sum(accuracies) / len(accuracies),
                 "accuracy_min": min(accuracies),
                 "accuracy_max": max(accuracies),

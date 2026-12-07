@@ -105,6 +105,8 @@ class NeedleBenchTests(unittest.TestCase):
         )
 
         self.assertEqual([stage["seq_len"] for stage in summary], [32, 64])
+        self.assertEqual(summary[0]["accuracies"], [0.2, 0.4])
+        self.assertEqual(summary[1]["accuracies"], [0.4, 0.6])
         self.assertAlmostEqual(summary[0]["accuracy_mean"], 0.3)
         self.assertAlmostEqual(summary[0]["accuracy_min"], 0.2)
         self.assertAlmostEqual(summary[0]["accuracy_max"], 0.4)
@@ -146,6 +148,11 @@ class NeedleBenchTests(unittest.TestCase):
             [stage["seq_len"] for stage in result["stages"]], [32, 64]
         )
         for stage in result["stages"]:
+            self.assertEqual(len(stage["accuracies"]), len(result["seeds"]))
+            self.assertEqual(
+                set(stage["accuracies"]),
+                {stage["accuracy_min"], stage["accuracy_max"]},
+            )
             self.assertLessEqual(stage["accuracy_min"], stage["accuracy_mean"])
             self.assertLessEqual(stage["accuracy_mean"], stage["accuracy_max"])
 
