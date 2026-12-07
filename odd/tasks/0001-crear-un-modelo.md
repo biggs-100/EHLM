@@ -89,6 +89,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T79 · Identificar la semilla que colapsa en la primera etapa a 1024   R1 · route:inline · tree:23e0c4afd223cdfc42bba059652a5f6abab5c13b
 - [x] T80 · Medir curva de pérdida de semillas 42 y 44 en primera etapa   R1 · route:inline · tree:762bb42e7a8b7aec9d175526058e84fbcd5db96d
 - [x] T81 · Extender la semilla 44 a 3000 pasos en primera etapa   R1 · route:inline · tree:0b714b361213bc61e8c153dd98a1a1fea78d6f4e
+- [x] T82 · Correr currículo a 1024 de semilla 44 con 3000 pasos por etapa   R1 · route:inline · tree:8391e912392e7fcfeae812a740992f53ec8437fc
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
