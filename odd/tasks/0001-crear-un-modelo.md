@@ -88,6 +88,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T78 · Reportar exactitudes por semilla en el resumen multi-semilla   R1 · route:inline · tree:30f026c5dc58bd54ad89f5d79512a26e2d094331
 - [x] T79 · Identificar la semilla que colapsa en la primera etapa a 1024   R1 · route:inline · tree:23e0c4afd223cdfc42bba059652a5f6abab5c13b
 - [x] T80 · Medir curva de pérdida de semillas 42 y 44 en primera etapa   R1 · route:inline · tree:762bb42e7a8b7aec9d175526058e84fbcd5db96d
+- [x] T81 · Extender la semilla 44 a 3000 pasos en primera etapa   R1 · route:inline · tree:0b714b361213bc61e8c153dd98a1a1fea78d6f4e
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
