@@ -4,10 +4,17 @@ import unittest
 
 import torch
 
-from distill_pilot import save_checkpoint_atomic, topk_distillation_loss
+from distill_pilot import build_student, save_checkpoint_atomic, topk_distillation_loss
 
 
 class DistillPilotTests(unittest.TestCase):
+    def test_build_student_scales_embedding_inits_and_ties_head(self):
+        student = build_student(vocab_size=1000, d_model=32, n_layer=1)
+
+        self.assertLess(float(student.token_embedding.weight.std()), 0.05)
+        self.assertLess(float(student.position_embedding.weight.std()), 0.05)
+        self.assertIs(student.lm_head.weight, student.token_embedding.weight)
+
     def test_topk_loss_is_zero_for_identical_logits(self):
         torch.manual_seed(0)
         logits = torch.randn(2, 3, 20)

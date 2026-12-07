@@ -59,6 +59,9 @@ def build_student(vocab_size, d_model=128, n_layer=4, exact_slots=16):
         slot_quantization="int8",
         expanded_dim=67,
     )
+    with torch.no_grad():
+        model.token_embedding.weight.normal_(0.0, 0.02)
+        model.position_embedding.weight.normal_(0.0, 0.02)
     model.lm_head.weight = model.token_embedding.weight
     return model
 
