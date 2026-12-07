@@ -95,7 +95,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T85 · Saltar tests de corpus real cuando el dato no está en el checkout   R1 · route:inline · tree:b9a0e9b84cbd3c909e996c55b3fc4591f1e7befd
 - [x] T86 · Crear piloto de destilación con maestro congelado en Colab   R1 · route:inline · tree:74b5fd223baf6fbe19700182bb01709d73d3f2b3
 - [x] T87 · Escalar la inicialización de embeddings del piloto de destilación   R1 · route:inline · tree:ca5969b9eafa5e452d54e5b2dbaf62d7bfa9f24d
-- [ ] T88 · Reanudar destilación a 2000 pasos y agregar control transformer   R1 · route:inline
+- [x] T88 · Reanudar destilación a 2000 pasos y agregar control transformer   R1 · route:inline · tree:b260728d798883cbd10035937d9d84cc0f2375b8
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
