@@ -104,6 +104,7 @@ class TinyCausalLM(nn.Module):
         slot_blend: float = 0.5,
         delta_chunk_size: int | None = None,
         slot_quantization: str = "float32",
+        expanded_dim: int = 255,
     ) -> None:
         super().__init__()
         if trunk_type not in ("transformer", "delta_int8"):
@@ -132,6 +133,7 @@ class TinyCausalLM(nn.Module):
                 [
                     TopKInt8DeltaMixer(
                         d_model=d_model,
+                        expanded_dim=expanded_dim,
                         exact_slots=exact_slots,
                         soft_slots=soft_slots,
                         slot_temperature=slot_temperature,

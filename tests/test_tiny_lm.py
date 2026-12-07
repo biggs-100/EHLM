@@ -149,6 +149,20 @@ class TinyLMTests(unittest.TestCase):
             torch.allclose(logits_first[:, :-1], logits_second[:, :-1], atol=1e-5)
         )
 
+    def test_delta_trunk_forwards_expanded_dim_to_its_mixers(self):
+        model = TinyCausalLM(
+            vocab_size=50,
+            d_model=32,
+            n_layer=2,
+            n_head=4,
+            trunk_type="delta_int8",
+            expanded_dim=128,
+        )
+
+        self.assertTrue(
+            all(mixer.expanded_dim == 128 for mixer in model.delta_mixers)
+        )
+
     def test_delta_trunk_forwards_slot_quantization_to_its_mixers(self):
         model = TinyCausalLM(
             vocab_size=50,

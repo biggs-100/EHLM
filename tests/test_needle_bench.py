@@ -149,6 +149,21 @@ class NeedleBenchTests(unittest.TestCase):
             self.assertLessEqual(stage["accuracy_min"], stage["accuracy_mean"])
             self.assertLessEqual(stage["accuracy_mean"], stage["accuracy_max"])
 
+    def test_curriculum_reports_expanded_dim(self):
+        result = train_needle_curriculum(
+            "delta_int8",
+            exact_slots=4,
+            expanded_dim=64,
+            seq_lens=(32,),
+            steps_per_stage=2,
+            batch_size=4,
+            d_model=32,
+            n_layer=1,
+            device="cpu",
+        )
+
+        self.assertEqual(result["expanded_dim"], 64)
+
     def test_int8_slot_curriculum_reports_storage(self):
         result = train_needle_curriculum(
             "delta_int8",
