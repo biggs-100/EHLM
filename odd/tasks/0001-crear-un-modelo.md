@@ -91,7 +91,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T81 · Extender la semilla 44 a 3000 pasos en primera etapa   R1 · route:inline · tree:0b714b361213bc61e8c153dd98a1a1fea78d6f4e
 - [x] T82 · Correr currículo a 1024 de semilla 44 con 3000 pasos por etapa   R1 · route:inline · tree:8391e912392e7fcfeae812a740992f53ec8437fc
 - [x] T83 · Publicar repo en GitHub y preparar humo de Colab   R1 · route:inline · tree:1ebd276eb219e3b5b7b59d4c2e532d0120385b1f
-- [ ] T84 · Agregar marcador de paquete tests para imports en Colab   R1 · route:inline
+- [x] T84 · Agregar marcador de paquete tests para imports en Colab   R1 · route:inline · tree:cd2fb0cc412f2e2292983c805bcb441c6ff52b27
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
