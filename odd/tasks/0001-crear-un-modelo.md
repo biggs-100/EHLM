@@ -96,6 +96,7 @@ R1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato
 - [x] T86 · Crear piloto de destilación con maestro congelado en Colab   R1 · route:inline · tree:74b5fd223baf6fbe19700182bb01709d73d3f2b3
 - [x] T87 · Escalar la inicialización de embeddings del piloto de destilación   R1 · route:inline · tree:ca5969b9eafa5e452d54e5b2dbaf62d7bfa9f24d
 - [x] T88 · Reanudar destilación a 2000 pasos y agregar control transformer   R1 · route:inline · tree:b260728d798883cbd10035937d9d84cc0f2375b8
+- [x] T89 · Registrar control transformer de destilación en Colab   R1 · route:inline · tree:b53d96e5c932cb75a54c93c1f79834c04291f65b
 
 ## History
 L1 · "Crear un modelo propio que reinvente el paradigma y sea eficiente, barato y no pesado"
